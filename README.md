@@ -6,7 +6,7 @@ Built on [Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada) (`v0.7.2-ada.6+
 
 ## Demo
 
-https://github.com/user-attachments/assets/1859fc5d-1779-4ec1-804e-983adef8ef5b
+https://github.com/user-attachments/assets/f4f642df-f224-4329-8579-9e9cd1687e36
 
 ---
 
