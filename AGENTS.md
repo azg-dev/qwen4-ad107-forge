@@ -54,3 +54,5 @@ Authoritative project context, build rules, verified baselines, and hard guardra
 - **Trailing hit-rate `spec_k` clamp (`--hit-coupled-spec`):** Noise / `-0.3%` to `-0.6%` vs upstream `DraftPolicy`.
 - **`--kv int8 --kv-resident 20480` at 64K:** `-47%` slower prefill (`200 tok/s`) and `-10%` slower decode (`27.7 tok/s`) than paged `k8v4`.
 - **`--spec 0` (no DFlash2) at 64K:** `-15%` to `-20%` slower net decode (`25.2–26.8` vs `30.3–35.1 tok/s`), despite faster prefill when VRAM is contested.
+- **`--kv nvfp4` at 64K on `sm_89`:** `-8%` slower decode (`29.2 / 32.7` vs `32.1 / 35.1 tok/s`) because Ada lacks native FP4 tensor cores.
+- **`--kv-resident 40960`, `--pool-workers 7`, `--adapt-swaps 0/12/24` at 64K:** All regressed vs. default `k8v4 --kv-resident 20480`, `pool-workers 5`, and `adapt 1/96` (`--adapt-swaps 0` collapsed VRAM hit rate from `78.8%` to `26%`). Always pass `--conversation-cache-slots 0` alongside `--conversation-cache-mib 0` to truly disable `613 MiB` conversation parking.

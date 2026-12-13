@@ -24,6 +24,8 @@
     "256",
     "--conversation-cache-mib",
     "0",
+    "--conversation-cache-slots",
+    "0",
     "--vram-reserve-mib",
     "512",
     "--ram-reserve-mib",

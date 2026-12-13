@@ -17,8 +17,8 @@
             "output": ["text"]
           },
           "limit": {
-            "context": 16384,
-            "output": 2048
+            "context": 65536,
+            "output": 8192
           }
         }
       }
