@@ -10,13 +10,13 @@ Every benchmark below ran with **zero lossy routing or relaxed-drafting flags**,
 
 | Milestone | Best Verified Result | Context / Details |
 | :--- | :--- | :--- |
-| **Safe-Max 64K Context (`65,536` tok)** | **`30.8` conv / `30.3` struct tok/s** (`0.0%` SSD spill) | `v0.7.2-ada.6+` (`2c0ddeb35`), `--kv k8v4 --kv-resident 20480`, `DFlash2 spec=8`, `59.6K` real code corpus |
-| **32K Real-Corpus Decode & Prefill** | **`35.9` struct / `30.1` conv tok/s** · **`498 tok/s` prefill** | `29.3K` real code prompt, `0.0%` SSD spill, `POST /v1/trim` active |
+| **16K Peak (`v0.7.2-ada.6+`, Uncontested VRAM)** | **`875.1` pp4096 · `47.15` conv · `106.36 tok/s` struct** | `1,975` VRAM slots (`2.1 GiB`), `59.0°C` GPU, `72.1°C` CPU, `2.38 GiB` min RAM, `0` watchdog trips |
+| **64K Peak (`65,536` tok, Uncontested VRAM)** | **`1,061 tok/s` prefill (`~54s` @ 58K) · `32.1–36.4 tok/s` decode** | **`78.8%` VRAM hit, `0.0%` SSD spill**, `9,216`-tok chunks (peak `1,107 tok/s`), `59°C` GPU, `72.1°C` CPU |
+| **64K Contested VRAM (`~1.9 GiB` desktop load)** | **`30.8` conv / `30.3` struct tok/s** (`32K`: **`35.9 tok/s`**) | `--kv k8v4 --kv-resident 20480`, `DFlash2 spec=8`, `0.0%` SSD spill, `2.47 GiB` min free RAM |
 | **3-Depth 61K Needle-in-a-Haystack** | **`3 / 3` Exact Verbatim Recall** (`10%`, `50%`, `90%`) | `61,121–61,130` tok real haystacks, `temp=0`, `58.0°C` peak GPU, `2.469 GiB` min free RAM, `0` trips |
 | **Full Google IFEval (541 Prompts)** | **`81.70%` Prompt-Strict (`442/541`) · `87.17%` Inst-Strict (`727/834`)** | `83.92%` prompt-loose / `88.85%` inst-loose, `541/541` HTTP 200, `39.87 tok/s` mean over `1h44m` |
-| **16K Prefill Acceleration (`pp4096`)** | **`650.2 tok/s`** (**`+32.7%`** vs stock `b79df2a0`) | `489.8` → `507.1` (`--compact-ram-floor`) → **`650.2 tok/s`** (`v0.7.2-ada.6+` Ada `sm_89` kernels) |
-| **16K Peak Decode (`basalt-bench` / Live API)** | **`45.17` conv / `89.38` struct · up to `104.8 tok/s` live** | `8/8` continuous stress turns, `331–672 ms` TTFT, up to `87.9%` VRAM hit rate, zero WDDM stalls |
-| **Hardware-Longevity Proof** | **`58–60°C` GPU · `74–81°C` CPU · `2.47 GiB` min RAM** | Zero watchdog trips across `1,100+` telemetry samples (`2.7%` flat pagefile usage) |
+| **16K Live OpenAI API Stress Test** | **Up to `104.8 tok/s` · `331–672 ms` TTFT · `87.9%` VRAM hit** | `8/8` continuous turns (`1,178` tok in `46s`), zero WDDM stalls |
+| **Hardware-Longevity Proof** | **`58–60°C` GPU · `72–81°C` CPU · `1.76–2.47 GiB` min RAM** | Zero watchdog trips across `1,300+` telemetry samples (`2.3–2.7%` flat pagefile usage) |
 
 ---
 
@@ -59,7 +59,10 @@ All long-context runs used **real, non-repetitive C++/CUDA source code and markd
 | **`int8` + `--kv-resident 20480`** | `2c0ddeb35`, `spec=8` | `65,536` | `200.0` (`295s` at 59.2K; 59.6K CONV refused pre-trim) | `30.1` (`32K`) | `27.7` (`64K`) | `5,548 MiB` | `55.7%` / `0.0%` | `2.2` | `2.26 GiB` | `60.0°C` / `82.1°C` | Skipped (lost) |
 | **`k8v4` + `--kv-resident 20480` + `spec=0`** | `2c0ddeb35`, no DFlash2 | `65,536` | **`772–797`** (`69.5s` at 53.7K, `5120` chunks) | `26.8` (`64K`) | `25.2` (`64K`) | `5,447 MiB` (`cuda0=2.8 GiB`, `ram=5.0 GiB`) | `68.7–73.1%` / `0.0–0.1%` | `1.0` (off) | `2.18 GiB` | `60.0°C` / `74.1°C` | — |
 | **`k8v4` + `--kv-resident 20480` (`vram384/ram512`)** | `2c0ddeb35`, `spec=8` | `65,536` | `369` → **`496`** post-trim (`116s` at 57.7K) | `28.6` (`64K`) | **`31.2`** (`64K`) | `5,665 MiB` (`cuda0=2.5 GiB`, `ram=4.8 GiB`) | `57.3–59.0%` / `0.1%` | `2.1–2.4` | `2.48 GiB` | `60.0°C` / `76.1°C` | — |
-| **WINNER: `k8v4` + `--kv-resident 20480` (`vram512/ram768`)** | **`2c0ddeb35` (`basalt_ad107_64k.json`)** | **`65,536`** | **`374–386`** (`155s` @ 59.6K; `496–498` @ 32K) | **`30.8`** (`64K`), `30.1` (`32K`) | **`30.3`** (`64K`), **`35.9`** (`32K`) | **`5,543 MiB`** (`cuda0=2.4 GiB`, `ram=4.8 GiB`) | **`60.7–64.4%`** / **`0.0%`** | **`2.3–2.4`** | **`2.47 GiB`** | **`60.0°C` / `81.1°C`** | **`3/3` PASS** |
+| **WINNER (Contested): `k8v4` + `--kv-resident 20480` (`vram512/ram768`)** | `2c0ddeb35` (`3.9 GiB` free VRAM) | **`65,536`** | `374–386` (`155s` @ 59.6K; `496–498` @ 32K) | `30.8` (`64K`), `30.1` (`32K`) | `30.3` (`64K`), `35.9` (`32K`) | `5,543 MiB` (`cuda0=2.4 GiB`, `ram=4.8 GiB`) | `60.7–64.4%` / **`0.0%`** | `2.3–2.4` | **`2.47 GiB`** | `60.0°C` / `81.1°C` | **`3/3` PASS** |
+| **UNCONTESTED 16K (`basalt-bench`)** | **`2c0ddeb35`** (`5.2 GiB` free VRAM) | `16,384` | **`875.1`** (`4.83s` wall, **`+78.7%`** vs stock) | **`47.15`** (`54.4 ms/win`) | **`106.36`** (`7,230` tok) | **`5,503 MiB`** (**`1,975` slots**, `2.1 GiB` VRAM) | `—` / `3,491` SSD | `2.46` / `6.89` | **`2.38 GiB`** | **`59.0°C` / `72.1°C`** | N/A |
+| **UNCONTESTED 64K Elastic (`k8v4`, no `--kv-resident`)** | `2c0ddeb35` (`5.2 GiB` free VRAM) | `65,536` | **`973–1,060`** (`~55s` @ 57.7K) | `31.0` (`64K`) | **`36.4`** (`64K`) | `5,508 MiB` (`cuda0=3.7 GiB`, `ram=5.3 GiB`) | `72.7–75.6%` / **`0.0%`** | `2.1–2.4` | `1.88 GiB` | `60.0°C` / `73.1°C` | — |
+| **UNCONTESTED 64K WINNER (`k8v4` + `--kv-resident 20480`)** | **`2c0ddeb35` (`basalt_ad107_64k.json`)** | **`65,536`** | **`1,006–1,061`** (`~54s` @ 57.7K, **`9216` chunks**) | **`32.1`** (`64K`) | **`35.1`** (`64K`) | **`5,501 MiB`** (`cuda0=3.6 GiB`, `ram=4.7 GiB`) | **`77.6–78.8%`** / **`0.0%`** | `2.1–2.4` | **`1.76 GiB`** | **`59.0°C` / `72.1°C`** | **`3/3` PASS** |
 
 ### 3.2 Depth Scaling of Winning Safe-Max 64K Profile (`k8v4_kvres20480_spec8`)
 
@@ -85,7 +88,8 @@ Verified on real non-repetitive C++/CUDA/doc haystacks (`~61,125` tokens, `enabl
 - **Watchdog Summary (387 samples):** `tripped=false` · Min Free RAM: **`2.469 GiB`** · Peak VRAM: **`5,487 MiB`** · Peak GPU Temp: **`58.0°C`** (`47.1W`) · Peak CPU Temp: **`81.1°C`** · Peak Pagefile: **`2.719%`**.
 - **Key Physics Takeaways at 64K:**
   1. **Why paged `k8v4` (`--kv-resident 20480`) beats both elastic `k8v4` and paged `int8`:** Elastic `k8v4` hits a `51,200` ceiling under 1.9 GiB desktop VRAM load; paged `int8` (`1,056 B/cell` vs `816 B/cell`) starves VRAM slots and slows 64K prefill by `-47%` (`200` vs `374–386 tok/s`). Paged `k8v4` hits the full `65,536` window with `0.0%` SSD decode spill and `2.47 GiB` free RAM.
-  2. **Why `DFlash2` (`spec=8`) still wins at 64K:** Reclaiming DFlash2's ~740 MiB VRAM (`spec=0`) raises VRAM hit rate to `68.7–73.1%` and doubles prefill (`797 tok/s`), **but** drops decode from `30.3–30.8` to `25.2–26.8 tok/s` (`-15%` to `-20%`). Moving desktop/browser apps to the Intel UHD iGPU in Windows Graphics Settings frees `~1.9–2.1 GiB` of VRAM so `spec=8` gets additional VRAM expert slots and prefill chunk headroom while retaining DFlash2's decode speedup.
+  2. **Why `DFlash2` (`spec=8`) still wins at 64K — and why freeing `1.15 GiB` background VRAM (`hex.exe`) unlocked >1,000 tok/s prefill:** Under contested VRAM (`3.9 GiB` free), reclaiming DFlash2's ~740 MiB (`spec=0`) doubled prefill (`797 tok/s`) but dropped decode `-15%` to `-20%` (`25.2–26.8` vs `30.3–30.8 tok/s`). Once `hex.exe` (`1,176.9 MiB` idle Vulkan VRAM) was closed — while keeping Brave fast on the native RTX 4050 (`24 MiB`) — free VRAM jumped to `5,219 MiB` (`1,975` expert slots at 16K; `cuda0=3.6 GiB` at 64K), propelling `spec=8` to **`1,006–1,061 tok/s` 64K prefill** (`9,216`-tok chunks, peak `1,107 tok/s`), **`32.1–35.1 tok/s` 64K decode** (`78.8%` hit rate), **`875.1 tok/s` `pp4096`**, and **`106.36 tok/s` `tg struct`** at just **`59.0°C` GPU / `72.1°C` CPU**!
+  3. **Why `basalt_ad107_64k.json` keeps `--kv-resident 20480` over elastic `k8v4`:** When VRAM is uncontested (`5.2 GiB` free), paged `k8v4` (`1,006–1,061 tok/s` pp, `32.1` conv / `35.1` struct, `78.8%` hit) and full-VRAM elastic `k8v4` (`973–1,060 tok/s` pp, `31.0` conv / `36.4` struct, `75.6%` hit) perform virtually identically — **but** `--kv-resident 20480` stays guaranteed at full `65,536` context even if background desktop apps consume ~1.9 GiB VRAM (where elastic `k8v4` drops to a `51,200` ceiling).
 
 ---
 

@@ -2,7 +2,7 @@
 
 **Hardware-bespoke local inference stack for `Qwen4-35B-A3B` at up to 65,536 (64K) context on 6 GB VRAM / 16 GB RAM Windows 11 laptops.**
 
-Built on [Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada) (`v0.7.2-ada.6+`, `sm_89`, `qwen4exp`), engineered, patched, and ABBA-verified specifically for an **NVIDIA GeForce RTX 4050 Laptop GPU (AD107, 6 GB GDDR6, PCIe 4.0 x8)** + **Intel Core i5-13420H (4P + 4E, AVX-VNNI)** + **1×16 GB single-channel DDR5-5200** + **PCIe 4.0 NVMe SSD** — running a 35B MoE model with a **Q8_0 NVMe Engram** and **DFlash2 speculative decoding** at **45–104 tok/s (16K)** and **30–36 tok/s (32K–64K)** with **`81.70%` strict IFEval**, **`3/3` verbatim 61K NIAH recall**, **`60°C` peak GPU**, and **zero Windows pagefile swap thrashing**.
+Built on [Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada) (`v0.7.2-ada.6+`, `sm_89`, `qwen4exp`), engineered, patched, and ABBA-verified specifically for an **NVIDIA GeForce RTX 4050 Laptop GPU (AD107, 6 GB GDDR6, PCIe 4.0 x8)** + **Intel Core i5-13420H (4P + 4E, AVX-VNNI)** + **1×16 GB single-channel DDR5-5200** + **PCIe 4.0 NVMe SSD** — running a 35B MoE model with a **Q8_0 NVMe Engram** and **DFlash2 speculative decoding** at **47–106 tok/s (16K)** and **32–36 tok/s @ >1,000 tok/s prefill (64K)** with **`81.70%` strict IFEval**, **`3/3` verbatim 61K NIAH recall**, **`59°C` peak GPU**, and **zero Windows pagefile swap thrashing**.
 
 ## Demo
 
@@ -14,15 +14,14 @@ https://github.com/user-attachments/assets/1859fc5d-1779-4ec1-804e-983adef8ef5b
 
 | Capability / Metric | Verified Result | Workload & Hardware Proof |
 | :--- | :---: | :--- |
-| **Safe-Max 64K Context (`65,536` tok)** | **`30.8` conv / `30.3` struct tok/s** (`0.0%` SSD spill) | Real non-repetitive C++/CUDA corpus (`59.6K` prompt), `k8v4` + `--kv-resident 20480` + `DFlash2` (`spec=8`) |
+| **Safe-Max 64K Context (`65,536` tok)** | **`1,006–1,061 tok/s` prefill · `32.1` conv / `35.1` struct tok/s** | Real non-repetitive C++/CUDA corpus (`57.7K` prompt, `~54s` prefill), **`78.8%` VRAM hit, `0.0%` SSD spill**, `5.2 GiB` free VRAM |
+| **16K Peak (`v0.7.2-ada.6+`, `basalt-bench`)** | **`875.1 tok/s` `pp4096` · `47.15` conv · `106.36 tok/s` struct** | **`+78.7%` prefill vs stock `b79df2a0`**, `1,975` VRAM expert slots (`2.1 GiB`), `59.0°C` GPU, `72.1°C` CPU |
 | **3-Depth 61K Needle-in-a-Haystack** | **`3 / 3` Exact Verbatim Recall** (`10%`, `50%`, `90%`) | `61,121–61,130` tok real code/doc haystacks, `temp=0`, zero NaN/`!!!!`/loops, `58°C` GPU, `2.47 GiB` min free RAM |
 | **Full Google IFEval (541 Prompts)** | **`81.70%` Prompt-Strict · `87.17%` Inst-Strict** | `442/541` strict (`454/541` / `83.92%` loose), `541/541` HTTP 200, `39.87 tok/s` mean over `1h44m`, `1.74 GiB` min RAM |
-| **Prefill Acceleration (`pp4096`)** | **`650.2 tok/s`** (**`+32.7%`** vs stock `b79df2a0`) | `v0.7.2-ada.6+` Ada `sm_89` fused HC + FP8 `hc_fp8_mix_read` + `--compact-ram-floor` (`6.5s` for `4,191` tokens) |
-| **64K Prefill Throughput** | **`374–496 tok/s`** (`spec=8`) · **`797 tok/s`** (`spec=0`) | Scales automatically via `POST /v1/trim` + elastic chunk lending under contested desktop VRAM |
-| **16K Decode (`basalt-bench` / Live API)** | **`45.17` conv / `89.38` struct · up to `104.8 tok/s` live** | `8/8` continuous stress turns, `331–672 ms` TTFT, up to `87.9%` VRAM hit rate, zero WDDM stalls |
-| **Hardware Longevity & Swap Safety** | **`58–60°C` GPU · `2.47 GiB` min RAM · `0` Watchdog Trips** | Monitored across `1,100+` 2s telemetry samples (`scripts/telemetry_watchdog.py`), flat `2.7%` pagefile usage |
+| **Live OpenAI API Stress Test (16K)** | **Up to `104.8 tok/s` · `331–672 ms` TTFT · `87.9%` VRAM hit** | `8/8` continuous turns (`1,178` tok in `46s`), zero WDDM stalls |
+| **Hardware Longevity & Swap Safety** | **`58–60°C` GPU · `72–81°C` CPU · `1.76–2.47 GiB` min RAM** | Monitored across `1,300+` 2s telemetry samples (`scripts/telemetry_watchdog.py`), `0` trips, flat `2.3–2.7%` pagefile |
 
-> **Desktop VRAM Hygiene:** All numbers above were measured while desktop/browser apps still occupied `~1.9–2.1 GiB` VRAM on the RTX 4050 (`Disp.A: On`). Assigning browsers, terminals, and Electron apps to **Power saving (Intel UHD Graphics)** in Windows Settings → System → Display → Graphics frees `~1.9–2.1 GiB` of VRAM for larger prefill chunks and higher expert cache hit rates.
+> **Desktop VRAM Hygiene:** Closing idle GPU-resident background apps (e.g., `hex.exe` holding `1.15 GiB` Vulkan VRAM) while leaving Brave on native dGPU (`24 MiB`, zero cross-adapter lag) increased free VRAM from `3.9 GiB` to **`5.2 GiB`**, jumping `pp4096` from `650.2 → 875.1 tok/s`, `tg struct` from `73.1 → 106.4 tok/s`, and 64K prefill from `374–386 → 1,006–1,061 tok/s` (`9,216`-token chunks).
 
 ---
 
@@ -38,9 +37,12 @@ Measured on native Windows 11 x64 (`CUDA 13.4.59`, `MSVC 19.44`, Driver `617.42`
 | **Upgraded 16K (`v0.7.2-ada.6+` + `0001`/`0002`)** | `16K` | **`650.2`** (**`+32.7%`**) | `38.05` (`67.8 ms/win`) | `73.14` (`7,230` tok) | `—` / `4,591` SSD | `5,549 MiB` / `1.72 GiB` | `60.0°C` / `77.1°C` | Watchdog `0` trips |
 | **64K Head-to-Head: `int8` + `--kv-resident 20480`** | `64K` | `200.0` (`295s` @ 59K) | `30.1` (`32K`) | `27.7` (`64K`) | `55.7%` / `0.0%` | `5,548 MiB` / `2.26 GiB` | `60.0°C` / `82.1°C` | Lost (`-47%` pp) |
 | **64K Ablation: `k8v4` + `--kv-resident 20480` + `spec=0`** | `64K` | **`772–797`** (`69.5s` @ 54K) | `26.8` (`64K`) | `25.2` (`64K`) | `68.7–73.1%` / `0.0–0.1%` | `5,447 MiB` / `2.18 GiB` | `60.0°C` / `74.1°C` | Lost (`-15%` tg) |
-| **Safe-Max 64K Winner (`k8v4` + `--kv-resident 20480` + `spec=8`)** | **`64K`** | **`374–496`** (`32K`: `498`) | **`30.8`** (`64K`) | **`30.3`** (`64K`) / **`35.9`** (`32K`) | **`60.7–64.4%`** / **`0.0%`** | **`5,543 MiB`** / **`2.47 GiB`** | **`60.0°C`** / **`81.1°C`** | **`3/3` 61K NIAH PASS** |
+| **Safe-Max 64K (Contested `3.9 GiB` VRAM, `k8v4` + `kv-res 20480`)** | `64K` | `374–496` (`32K`: `498`) | `30.8` (`64K`) | `30.3` (`64K`) / `35.9` (`32K`) | `60.7–64.4%` / **`0.0%`** | `5,543 MiB` / **`2.47 GiB`** | `60.0°C` / `81.1°C` | **`3/3` 61K NIAH PASS** |
+| **Uncontested 16K (`v0.7.2-ada.6+`, `5.2 GiB` VRAM)** | `16K` | **`875.1`** (**`+78.7%`**) | **`47.15`** | **`106.36`** (`7,230` tok) | `1,975` slots / `3,491` SSD | `5,503 MiB` / **`2.38 GiB`** | **`59.0°C`** / **`72.1°C`** | Watchdog `0` trips |
+| **Uncontested 64K Elastic (`k8v4`, no `kv-res`, `5.2 GiB` VRAM)** | `64K` | **`973–1,060`** (`~55s` @ 58K) | `31.0` (`64K`) | **`36.4`** (`64K`) | `72.7–75.6%` / **`0.0%`** | `5,508 MiB` / `1.88 GiB` | `60.0°C` / `73.1°C` | Watchdog `0` trips |
+| **Uncontested 64K Winner (`k8v4` + `kv-res 20480`, `5.2 GiB` VRAM)** | **`64K`** | **`1,006–1,061`** (`~54s` @ 58K) | **`32.1`** (`64K`) | **`35.1`** (`64K`) | **`77.6–78.8%`** / **`0.0%`** | **`5,501 MiB`** / `1.76 GiB` | **`59.0°C`** / **`72.1°C`** | **`3/3` 61K NIAH PASS** |
 
-> *Note on 16K decode comparison:* On `basalt-bench`, `v0.7.2-ada.6+` reads `38.05 conv / 73.14 struct` vs. `b79df2a0`'s `45.17 / 89.38` despite the `+32.7%` prefill jump (`650.2 tok/s`) because `v0.7.2-ada.6+` runs with fewer VRAM expert slots under contested desktop VRAM (`868` vs `941` at `--vram-reserve-mib 512` vs `256`), exact Leviathan speculative rejection sampling, and an updated `7,230`-token `tg struct` fixture — which is why the tuned `b79df2a0` 16K profile (`qwen4`) is kept intact as the max-speed short-context option alongside `qwen4-64k`.
+> *Note on 16K decode comparison:* Under contested VRAM (`3.9 GiB` free), `v0.7.2-ada.6+` reads `38.05 / 73.14` vs. `b79df2a0`'s `45.17 / 89.38` due to fewer VRAM expert slots (`868` vs `941` at `--vram-reserve-mib 512`), exact Leviathan rejection sampling, and an updated `7,230`-token `tg struct` fixture. Once `5.2 GiB` VRAM is free (`1,975` slots), `v0.7.2-ada.6+` surpasses `b79df2a0` across **every** metric (`875.1` pp4096, `47.15` conv, `106.36 tok/s` struct). Both `qwen4` (16K) and `qwen4-64k` (64K) remain available.
 >
 > **Full empirical data:** Every 4-arm ABBA patch experiment (including all reverted attempts), the complete 16K/32K/64K KV & drafter sweep matrix, 3-depth 61K NIAH transcripts, 8-turn live API stress test, and 541-prompt IFEval breakdown live in **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 
