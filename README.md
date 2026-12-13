@@ -18,9 +18,11 @@ https://github.com/user-attachments/assets/1859fc5d-1779-4ec1-804e-983adef8ef5b
 | **3-Depth 61K Needle-in-a-Haystack** | **`3 / 3` Exact Verbatim Recall** (`10%`, `50%`, `90%`) | `61,121–61,130` tok real code/doc haystacks, `temp=0`, zero NaN/`!!!!`/loops, `58°C` GPU, `2.47 GiB` min free RAM |
 | **Full Google IFEval (541 Prompts)** | **`81.70%` Prompt-Strict · `87.17%` Inst-Strict** | `442/541` strict (`454/541` / `83.92%` loose), `541/541` HTTP 200, `39.87 tok/s` mean over `1h44m`, `1.74 GiB` min RAM |
 | **Prefill Acceleration (`pp4096`)** | **`650.2 tok/s`** (**`+32.7%`** vs stock `b79df2a0`) | `v0.7.2-ada.6+` Ada `sm_89` fused HC + FP8 `hc_fp8_mix_read` + `--compact-ram-floor` (`6.5s` for `4,191` tokens) |
-| **64K Prefill Throughput** | **`374–496 tok/s`** (`spec=8`) · **`797 tok/s`** (`spec=0`) | Scales automatically via `POST /v1/trim` + elastic chunk lending (`~750+ tok/s` with `spec=8` when desktop VRAM is cleared) |
+| **64K Prefill Throughput** | **`374–496 tok/s`** (`spec=8`) · **`797 tok/s`** (`spec=0`) | Scales automatically via `POST /v1/trim` + elastic chunk lending under contested desktop VRAM |
 | **16K Decode (`basalt-bench` / Live API)** | **`45.17` conv / `89.38` struct · up to `104.8 tok/s` live** | `8/8` continuous stress turns, `331–672 ms` TTFT, up to `87.9%` VRAM hit rate, zero WDDM stalls |
 | **Hardware Longevity & Swap Safety** | **`58–60°C` GPU · `2.47 GiB` min RAM · `0` Watchdog Trips** | Monitored across `1,100+` 2s telemetry samples (`scripts/telemetry_watchdog.py`), flat `2.7%` pagefile usage |
+
+> **Desktop VRAM Hygiene:** All numbers above were measured while desktop/browser apps still occupied `~1.9–2.1 GiB` VRAM on the RTX 4050 (`Disp.A: On`). Assigning browsers, terminals, and Electron apps to **Power saving (Intel UHD Graphics)** in Windows Settings → System → Display → Graphics frees `~1.9–2.1 GiB` of VRAM for larger prefill chunks and higher expert cache hit rates.
 
 ---
 
@@ -38,6 +40,8 @@ Measured on native Windows 11 x64 (`CUDA 13.4.59`, `MSVC 19.44`, Driver `617.42`
 | **64K Ablation: `k8v4` + `--kv-resident 20480` + `spec=0`** | `64K` | **`772–797`** (`69.5s` @ 54K) | `26.8` (`64K`) | `25.2` (`64K`) | `68.7–73.1%` / `0.0–0.1%` | `5,447 MiB` / `2.18 GiB` | `60.0°C` / `74.1°C` | Lost (`-15%` tg) |
 | **Safe-Max 64K Winner (`k8v4` + `--kv-resident 20480` + `spec=8`)** | **`64K`** | **`374–496`** (`32K`: `498`) | **`30.8`** (`64K`) | **`30.3`** (`64K`) / **`35.9`** (`32K`) | **`60.7–64.4%`** / **`0.0%`** | **`5,543 MiB`** / **`2.47 GiB`** | **`60.0°C`** / **`81.1°C`** | **`3/3` 61K NIAH PASS** |
 
+> *Note on 16K decode comparison:* On `basalt-bench`, `v0.7.2-ada.6+` reads `38.05 conv / 73.14 struct` vs. `b79df2a0`'s `45.17 / 89.38` despite the `+32.7%` prefill jump (`650.2 tok/s`) because `v0.7.2-ada.6+` runs with fewer VRAM expert slots under contested desktop VRAM (`868` vs `941` at `--vram-reserve-mib 512` vs `256`), exact Leviathan speculative rejection sampling, and an updated `7,230`-token `tg struct` fixture — which is why the tuned `b79df2a0` 16K profile (`qwen4`) is kept intact as the max-speed short-context option alongside `qwen4-64k`.
+>
 > **Full empirical data:** Every 4-arm ABBA patch experiment (including all reverted attempts), the complete 16K/32K/64K KV & drafter sweep matrix, 3-depth 61K NIAH transcripts, 8-turn live API stress test, and 541-prompt IFEval breakdown live in **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 
 ---
@@ -46,7 +50,7 @@ Measured on native Windows 11 x64 (`CUDA 13.4.59`, `MSVC 19.44`, Driver `617.42`
 
 Generic local-LLM configs assume 12–24 GB VRAM, 32–64 GB RAM, and PCIe x16. On an RTX 4050 6 GB + 1×16 GB DDR5 laptop, five concrete systems discoveries unlock this stack:
 
-1. **PR #7 Paged `k8v4` KV Streaming (`--kv k8v4 --kv-resident 20480`):** Without `--kv-resident`, full-VRAM elastic `k8v4` hits a `51,200`-token ceiling whenever desktop apps hold ~1.9 GiB VRAM. Streaming far KV from pinned RAM while keeping `20,480` hot cells (`~159 MiB`) in VRAM unlocks the full **`65,536`-token** window, beats `int8 --kv-resident 20480` by **+87% on 64K prefill** and **+10% on 64K decode**, keeps **`0.0%` SSD expert spill** during decode, and preserves **`2.47 GiB`** free physical RAM.
+1. **Paged `k8v4` KV Streaming (Basalt-Ada PR #7, commit `cc07e2290`):** Without `--kv-resident`, full-VRAM elastic `k8v4` hits a `51,200`-token ceiling whenever desktop apps hold ~1.9 GiB VRAM. Streaming far KV from pinned RAM while keeping `20,480` hot cells (`~159 MiB`) in VRAM unlocks the full **`65,536`-token** window, beats `int8 --kv-resident 20480` by **+87% on 64K prefill** and **+10% on 64K decode**, keeps **`0.0%` SSD expert spill** during decode, and preserves **`2.47 GiB`** free physical RAM.
 2. **`--compact-ram-floor` (`patches/ada6-64k/0001-...` & `patches/0001-compact-ram-floor.patch`):** Upstream `Basalt-Ada` stacks `3.5 GiB` of desktop post-plan cushions plus a `4,096 MiB` default checkpoint pool on top of `--ram-reserve-mib`. Trimming those cushions under DirectDecode and pairing with `--checkpoint-pool-mib 256` + `--conversation-cache-mib 0` reclaims **~4.4 GiB of DDR5** for hot MoE experts (`+7.12%` prefill, `+3.31%` struct, `+1.17%` conv in isolated 4-arm ABBA testing) while keeping `1.7–2.5 GiB` free RAM.
 3. **Windows 11 WDDM Spin-Graph Deadlock Fix (`patches/ada6-64k/0002-...` & `patches/0002-win32-wddm-deadlock-fix.patch`):** On Windows 11 WDDM (`CUDA 13.4`), launching CUDA work (`dflash2.commit_after` in `taps_hook_`, `ba_thr` deferred adaptive `cudaMemcpyAsync`, or `early_sample`'s `sample_tokens_probe`) *after* `cudaGraphLaunch` while the verify graph spins on `h_flag_` can deadlock WDDM submission for 60 seconds. Guarding all three sites on `#ifdef _WIN32` eliminates 100% of live serving hangs while keeping full `DFlash2` + adaptive swap throughput (`541/541` IFEval + `8/8` stress turns + `3/3` 61K NIAH with zero stalls).
 4. **High-Precision `Q8_0` NVMe Engram + `DFlash2` Speculative Decoding:** Packs Unsloth's `UD-IQ2_S` backbone (`13.06 GiB`) with the standalone **`Q8_0` Engram** (`20.27 GiB`, 14× lower RMSE than bundled `IQ4_NL`) streamed directly from PCIe 4.0 NVMe without RAM bloat, paired with `RadixArk/Qwen4-35B-A3B-Dflash2` (`spec=8`, verified **+15% to +20% faster net decode** than `spec=0` even at 64K) and a read-only routing profile (`.prof`).
@@ -90,13 +94,13 @@ python .\ad107_forge.py tune                  # Re-run swap-safe 16K parameter s
 ### 1. Prerequisites
 - **OS:** Native Windows 11 x64 (do not run from WSL2)
 - **GPU:** NVIDIA Ada Lovelace (`sm_89`, e.g., RTX 4050/4060/4070 Mobile) with current driver
-- **Toolchain:** Git for Windows, Visual Studio 2022 Build Tools (`Desktop development with C++`), CUDA Toolkit 13.4+, Python 3.10–3.12
+- **Toolchain:** Git for Windows, Visual Studio 2022 Build Tools (`Desktop development with C++`), CUDA Toolkit 13.4+, Python 3.12+
 - **Disk Space:** ~75 GB free on a PCIe NVMe SSD during conversion (~35 GB after raw GGUF cleanup)
 
 ### 2. Clone, Patch & Build `Basalt-Ada` (`v0.7.2-ada.6+` Safe-Max 64K)
 
 ```powershell
-git clone https://github.com/<your-username>/qwen4-ad107-forge.git
+git clone https://github.com/nethangabrielb/qwen4-ad107-forge.git
 cd qwen4-ad107-forge
 
 python -m venv .venv
@@ -168,7 +172,8 @@ qwen4-ad107-forge/
 
 ## Acknowledgments
 
-- **[Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada)** by Jesús Gulfo (`KurrynDev13`) & contributors — Ada Lovelace (`sm_89`) inference engine (`MIT License`).
+- **[Basalt](https://basalt.jgulfo.com)** by Jesús Gulfo (`jesdga95`) — upstream local inference engine (`MIT License`).
+- **[Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada)** maintained by `KurrynDev13` — Ada Lovelace (`sm_89`) fork powering this stack (`MIT License`).
 - **[Unsloth](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)** — `UD-IQ2_S` dynamic quant and standalone `Q8_0` Engram shards.
 - **[RadixArk](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)** — `DFlash2` 5-layer block-diffusion speculative drafter.
 - **Qwen Team** — `Qwen4-35B-A3B`.

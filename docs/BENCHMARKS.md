@@ -85,7 +85,7 @@ Verified on real non-repetitive C++/CUDA/doc haystacks (`~61,125` tokens, `enabl
 - **Watchdog Summary (387 samples):** `tripped=false` · Min Free RAM: **`2.469 GiB`** · Peak VRAM: **`5,487 MiB`** · Peak GPU Temp: **`58.0°C`** (`47.1W`) · Peak CPU Temp: **`81.1°C`** · Peak Pagefile: **`2.719%`**.
 - **Key Physics Takeaways at 64K:**
   1. **Why paged `k8v4` (`--kv-resident 20480`) beats both elastic `k8v4` and paged `int8`:** Elastic `k8v4` hits a `51,200` ceiling under 1.9 GiB desktop VRAM load; paged `int8` (`1,056 B/cell` vs `816 B/cell`) starves VRAM slots and slows 64K prefill by `-47%` (`200` vs `374–386 tok/s`). Paged `k8v4` hits the full `65,536` window with `0.0%` SSD decode spill and `2.47 GiB` free RAM.
-  2. **Why `DFlash2` (`spec=8`) still wins at 64K:** Reclaiming DFlash2's ~740 MiB VRAM (`spec=0`) raises VRAM hit rate to `68.7–73.1%` and doubles prefill (`797 tok/s`), **but** drops decode from `30.3–30.8` to `25.2–26.8 tok/s` (`-15%` to `-20%`). Once desktop apps move to Intel UHD iGPU (`GpuPreference=1`), `spec=8` gets the extra VRAM slots *and* retains DFlash2's decode speedup.
+  2. **Why `DFlash2` (`spec=8`) still wins at 64K:** Reclaiming DFlash2's ~740 MiB VRAM (`spec=0`) raises VRAM hit rate to `68.7–73.1%` and doubles prefill (`797 tok/s`), **but** drops decode from `30.3–30.8` to `25.2–26.8 tok/s` (`-15%` to `-20%`). Moving desktop/browser apps to the Intel UHD iGPU in Windows Graphics Settings frees `~1.9–2.1 GiB` of VRAM so `spec=8` gets additional VRAM expert slots and prefill chunk headroom while retaining DFlash2's decode speedup.
 
 ---
 
