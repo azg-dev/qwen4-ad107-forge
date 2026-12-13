@@ -1,0 +1,115 @@
+From 82d735ad82c9efd1a20a398ff48c1bec3d7a16ed Mon Sep 17 00:00:00 2001
+From: AD107 Forge <forge@local>
+Date: Sun, 13 Dec 2026 18:12:22 +0800
+Subject: [PATCH 1/2] perf(qwen4exp): port --compact-ram-floor to v0.7.2-ada.6+
+
+---
+ src/core/expert_source.cpp                 | 10 +++++++---
+ src/models/qwen4exp/flags.cpp              |  1 +
+ src/models/qwen4exp/load/resident_load.cpp | 14 ++++++++++----
+ src/program/cli/help.cpp                   |  2 ++
+ 4 files changed, 20 insertions(+), 7 deletions(-)
+
+diff --git a/src/core/expert_source.cpp b/src/core/expert_source.cpp
+index 527baf54d..d8b2ae000 100644
+--- a/src/core/expert_source.cpp
++++ b/src/core/expert_source.cpp
+@@ -1,5 +1,6 @@
+ // src/core/expert_source.cpp - the adapter.  See the header for the three clauses of the contract.
+ #include "basalt/core/expert_source.hpp"
++#include "basalt/core/diag.hpp"
+ #include "basalt/core/load_progress.hpp"
+ #include "basalt/core/peer_experts.hpp"
+ #include "basalt/kernels/cpu/expert_layout.hpp"
+@@ -1632,16 +1633,19 @@ uint64_t FileExpertSource::top_up(const std::vector<std::pair<int32_t, int32_t>>
+         for (int32_t e = 0; e < (int32_t) n_expert_; ++e)
+             if (complement_offsets_[(size_t) l * (size_t) n_expert_ + (size_t) e] == kNoComplement && !skip(l, e))
+                 want += blob_bytes_at(l, e);
++    const bool compact_ram = basalt::core::diagnostics().exp.count("compact_ram_floor") &&
++                             basalt::core::diagnostics().exp["compact_ram_floor"] > 0.0;
++    const uint64_t raw_res = basalt::platform::ram_reserve();
+     const uint64_t reserve = direct_decode_active()
+-                                 ? (basalt::platform::ram_reserve() > 0 ? basalt::platform::ram_reserve() + (3584ull << 20) : 0)
+-                                 : plan_reserve(basalt::platform::ram_reserve());
++                                 ? (raw_res > 0 ? raw_res + (compact_ram ? (512ull << 20) : (3584ull << 20)) : 0)
++                                 : (compact_ram && raw_res > 0 ? raw_res + (512ull << 20) : plan_reserve(raw_res));
+     const uint64_t keep = direct_decode_active() ? 0 : file_cache_keep(avail, reserve, pin, want, file_cache_);
+     uint64_t room =
+         ram_tier_room(avail, reserve + (pin ? pinned_cache_keep(keep, hm.available - hm.pinnable) : keep), pin);
+     if (pin && direct_decode_active()) {
+         uint64_t pin_lim = 0;
+         std::string pin_why;
+-        constexpr uint64_t kPinRuntimeReserve = 1024ull << 20;
++        const uint64_t kPinRuntimeReserve = compact_ram ? (384ull << 20) : (1024ull << 20);
+         if (host_pin_budget(pin_lim, pin_why)) {
+             const uint64_t pin_cap = pin_lim > kPinRuntimeReserve ? pin_lim - kPinRuntimeReserve : 0;
+             if (pin_cap < room) room = pin_cap;
+diff --git a/src/models/qwen4exp/flags.cpp b/src/models/qwen4exp/flags.cpp
+index b6b1ecd69..5c82bf87d 100644
+--- a/src/models/qwen4exp/flags.cpp
++++ b/src/models/qwen4exp/flags.cpp
+@@ -150,6 +150,7 @@ bool parse_flag(const std::string& a, model::FlagArgs& args, Options& o, int& co
+     else if (a == "--profile") basalt::core::diagnostics().profile = true;
+     else if (a == "--wait-stats") basalt::core::diagnostics().wait_stats = true;
+     else if (a == "--force-zero-doorbell") basalt::core::diagnostics().zero_doorbell = true;
++    else if (a == "--compact-ram-floor") basalt::core::diagnostics().exp["compact_ram_floor"] = 1.0;
+     else if (a == "--decode-timing") basalt::core::diagnostics().decode_timing = true;
+     else if (a == "--draft-log") basalt::core::diagnostics().draft_log = args.next("--draft-log");
+     else if (a == "--exp") {
+diff --git a/src/models/qwen4exp/load/resident_load.cpp b/src/models/qwen4exp/load/resident_load.cpp
+index 52ac334dd..ad8cf12c6 100644
+--- a/src/models/qwen4exp/load/resident_load.cpp
++++ b/src/models/qwen4exp/load/resident_load.cpp
+@@ -50,7 +50,12 @@ int resident_load(Context& context) {
+                                             : o.adapt_swaps * kSatBoost);
+         // the copy leaves the reserve free (or the legacy headroom, when larger), and the driver's tracking of the
+         // buffers whose RAM is held for them
+-        const uint64_t reserve = basalt::core::plan_reserve(basalt::platform::ram_reserve());
++        const bool compact_ram = basalt::core::diagnostics().exp.count("compact_ram_floor") &&
++                                 basalt::core::diagnostics().exp["compact_ram_floor"] > 0.0;
++        const uint64_t raw_res = basalt::platform::ram_reserve();
++        const uint64_t reserve = compact_ram && raw_res > 0
++                                     ? (raw_res + (512ull << 20))
++                                     : basalt::core::plan_reserve(raw_res);
+         uint64_t resident_headroom =
+             std::max(o.resident_headroom, reserve) + basalt::core::pin_tracking_bytes(basalt::core::host_plan_bytes());
+         // the adaptive swaps' exchange buffers, before the copy reads the free memory
+@@ -71,10 +76,11 @@ int resident_load(Context& context) {
+             const bool have_hm = basalt::platform::host_available_memory(hm);
+             const uint64_t avail = have_hm ? (o.resident_pin ? hm.pinnable : hm.available) : 0;
+             // With async DirectDecode active, off-RAM decode reads stay in a fixed scratch ring rather than faulting
+-            // mapped pages into the working set; keep 512 MiB headroom above plan_reserve.
++            // mapped pages into the working set; keep 512 MiB headroom above plan_reserve (or 256 MiB under
++            // --compact-ram-floor on 16 GB systems).
+             uint64_t cache_keep =
+                 src.direct_decode_active()
+-                    ? (512ull << 20)
++                    ? (compact_ram ? (256ull << 20) : (512ull << 20))
+                     : basalt::core::file_cache_keep(avail, resident_headroom, o.resident_pin, complement, *context.file_cache);
+             if (o.resident_pin && !src.direct_decode_active())
+                 cache_keep = basalt::core::pinned_cache_keep(cache_keep, hm.available - hm.pinnable);
+@@ -83,7 +89,7 @@ int resident_load(Context& context) {
+             if (o.resident_pin && src.direct_decode_active() && room < complement) {
+                 uint64_t pin_lim = 0;
+                 std::string pin_why;
+-                constexpr uint64_t kPinRuntimeReserve = 1024ull << 20;
++                const uint64_t kPinRuntimeReserve = compact_ram ? (384ull << 20) : (1024ull << 20);
+                 if (basalt::core::host_pin_budget(pin_lim, pin_why)) {
+                     const uint64_t pin_cap = pin_lim > kPinRuntimeReserve ? pin_lim - kPinRuntimeReserve : 0;
+                     if (pin_cap < room) room = pin_cap;
+diff --git a/src/program/cli/help.cpp b/src/program/cli/help.cpp
+index 823e6657a..f007294b3 100644
+--- a/src/program/cli/help.cpp
++++ b/src/program/cli/help.cpp
+@@ -207,6 +207,8 @@ void usage() {
+                  "                       one at a time repeat their text and expert placement (benchmarks)\n"
+                  "  --force-zero-doorbell  TEST: every decode window on the zero-doorbell graph; the routed\n"
+                  "                       experts not in VRAM drop out, so the output is wrong (serve path)\n"
++                 "  --compact-ram-floor  16 GB RAM mode: trim desktop 2 GiB post-plan cushion to 512 MiB under\n"
++                 "                       DirectDecode to keep more hot experts in DDR5 instead of SSD\n"
+                  "  --ppl-base FILE      llama.cpp KL-divergence base for ppl= requests (wikitext KLD gate)\n"
+                  "  --ppl-out FILE       where ppl= and score= requests write their per-row lines\n"
+                  "  --gpu-stages         capture the layer as three graphs (mixer / ffn+router / post)\n"
+-- 
+2.56.1.windows.2
+

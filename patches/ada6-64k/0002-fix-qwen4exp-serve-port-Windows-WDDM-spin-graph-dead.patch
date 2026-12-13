@@ -1,0 +1,118 @@
+From 2c0ddeb356e840b3f0c1255f651ac33460e0388f Mon Sep 17 00:00:00 2001
+From: AD107 Forge <forge@local>
+Date: Sun, 13 Dec 2026 18:12:55 +0800
+Subject: [PATCH 2/2] fix(qwen4exp/serve): port Windows WDDM spin-graph
+ deadlock fixes to v0.7.2-ada.6+
+
+---
+ src/models/qwen4exp/decode/verify/execution.cpp |  8 +++++++-
+ src/models/qwen4exp/serve/batch.cpp             | 13 +++++++++----
+ src/models/qwen4exp/serve/qfn_solo.cpp          |  6 +++++-
+ src/models/qwen4exp/serve/tiers.cpp             |  5 +++++
+ 4 files changed, 26 insertions(+), 6 deletions(-)
+
+diff --git a/src/models/qwen4exp/decode/verify/execution.cpp b/src/models/qwen4exp/decode/verify/execution.cpp
+index a3024be58..09c7ad78a 100644
+--- a/src/models/qwen4exp/decode/verify/execution.cpp
++++ b/src/models/qwen4exp/decode/verify/execution.cpp
+@@ -181,11 +181,17 @@ bool Verifier::run_begin(int T, const int32_t* tokens, int64_t pos0, std::string
+         return false;
+     }
+     lz_pending_ = false;   // the window applies the lazy layers (lazy_on) before their GDN kernels
+-    // a sampled or penalized request's head sampling queued behind the window now, not after a sync
++    // a sampled or penalized request's head sampling queued behind the window now, not after a sync.
++    // On Windows WDDM, launching sample_tokens_probe (or exact_head_rows) after cudaGraphLaunch while the
++    // verify graph is already spinning on h_flag_ can deadlock WDDM submission; run it in run_end() instead.
+     const float phase_t = phase_.active() ? phase_.think_temperature : sampling_.temperature;
+     const bool sampled = phase_t > 0.0f && (!sampling_.greedy || phase_.active());
+     const bool biased = sampling_.logit_bias != nullptr;
++#ifdef _WIN32
++    const bool early_sample = false;
++#else
+     const bool early_sample = le_ >= g.n_layers && head_sampling_ && (sampled || hist_d_ != nullptr || biased);
++#endif
+     // the draft probe: row t asks for the probability of the window's token t + 1
+     const bool probe = draft_probe_ && head_sampling_ && sampled && T > 1 && le_ >= g.n_layers;
+     // the sampled rows' kept lists; the wide path keeps none
+diff --git a/src/models/qwen4exp/serve/batch.cpp b/src/models/qwen4exp/serve/batch.cpp
+index 2e7cf9257..5100e90ef 100644
+--- a/src/models/qwen4exp/serve/batch.cpp
++++ b/src/models/qwen4exp/serve/batch.cpp
+@@ -88,20 +88,25 @@ bool QfnEngine::round_begin(int running, std::string& e) {
+                     ba_job = true;
+                 }
+             };
++#ifdef _WIN32
++            constexpr bool kDeferAdaptCopies = false;
++#else
++            constexpr bool kDeferAdaptCopies = true;
++#endif
+             if (xq_stage != 0) {
+                 const int was = xq_stage;
+-                ok = xq_advance(o.reproducible || running > 1, true);
++                ok = xq_advance(o.reproducible || running > 1, kDeferAdaptCopies);
+                 // the copies are taken here, on the windows' thread, so the next window's launch cannot reach
+                 // for them while the worker runs them
+-                if (ok && was == 1 && xq_stage == 2) spawn_copies();
++                if (kDeferAdaptCopies && ok && was == 1 && xq_stage == 2) spawn_copies();
+                 acted = true;
+             } else if (ba_win % o.adapt_every == 0) {
+                 const int64_t np0 = xq_noplace;
+-                ok = xq_round(false, true);
++                ok = xq_round(false, kDeferAdaptCopies);
+                 ba_swaps += (int64_t) xq.size();
+                 ba_noplace += xq_noplace - np0;
+                 ++ba_rounds;
+-                if (ok && xq_stage == 1) spawn_copies();
++                if (kDeferAdaptCopies && ok && xq_stage == 1) spawn_copies();
+                 acted = true;
+             }
+         }
+diff --git a/src/models/qwen4exp/serve/qfn_solo.cpp b/src/models/qwen4exp/serve/qfn_solo.cpp
+index 33711c7d0..38463fb65 100644
+--- a/src/models/qwen4exp/serve/qfn_solo.cpp
++++ b/src/models/qwen4exp/serve/qfn_solo.cpp
+@@ -185,9 +185,12 @@ Result QfnEngine::solo_window(int b, const basalt::model::DecodeRequest& r) {
+     drive.d.experts = 0;
+     drive.d.failed = false;
+     // the block drafter's commit of the window's rows starts from the graph's taps event, beside the window's head;
+-    // not with rotated K/V, whose window then never gets past its first layer
++    // not with rotated K/V, whose window then never gets past its first layer.
++    // On Windows WDDM, launching cuBLAS/CUDA work on commit_stream_ inside taps_hook_ (after cudaGraphLaunch while
++    // the verify graph spins on h_flag_) can deadlock WDDM submission; fall back to commit_verify() in solo_kept().
+     solo_early_ = false;
+     solo_early_err_.clear();
++#ifndef _WIN32
+     if (((df_on && !df_early_off) || dm_on) && ver.df_taps_event() != nullptr && !basalt::core::qsa_kv_rotated()) {
+         const int sess = solo_b_ >= 0 ? solo_b_ : 0, n = r.n_tokens;
+         const int64_t pos = r.pos;
+@@ -198,6 +201,7 @@ Result QfnEngine::solo_window(int b, const basalt::model::DecodeRequest& r) {
+                 solo_early_err_ = df_on ? "dflash2: the early commit failed" : "dmtp: the early commit failed";
+         });
+     }
++#endif
+     const bool ran = ver.run(r.n_tokens, r.tokens, r.pos, win_pool_fn, win_pool_user, solo_out, e);
+     ver.set_taps_hook(nullptr);
+     if (!ran || drive.d.failed) {
+diff --git a/src/models/qwen4exp/serve/tiers.cpp b/src/models/qwen4exp/serve/tiers.cpp
+index 70ae3ef8e..e7804d5ae 100644
+--- a/src/models/qwen4exp/serve/tiers.cpp
++++ b/src/models/qwen4exp/serve/tiers.cpp
+@@ -706,9 +706,14 @@ bool QfnEngine::xq_advance(bool wait, bool defer_copies) {
+             };
+             // a copy from pageable RAM holds the calling thread until the copy runs, and a window launched ahead of it
+             // waits for that thread to serve its rings: such a round's copies are queued here, before the window
++#ifdef _WIN32
++            (void) defer_copies;
++            if (false)
++#else
+             if (defer_copies || std::all_of(xq.begin(), xq.end(), [&](const XSwap& x) {
+                     return x.p2p || x.bounce_slot >= 0 || srcp->pinned(x.layer, x.in);
+                 }))
++#endif
+                 ver.set_post_launch(std::move(copies));
+             else
+                 copies();
+-- 
+2.56.1.windows.2
+

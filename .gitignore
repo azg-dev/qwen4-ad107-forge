@@ -18,8 +18,9 @@ models/
 *.gguf_file
 *.prof
 
-# Machine-specific generated config (see basalt_ad107.example.json)
+# Machine-specific generated configs (see basalt_ad107*.example.json)
 basalt_ad107.json
+basalt_ad107_64k.json
 
 # Runtime PID and server logs
 qwen4.pid

@@ -467,16 +467,18 @@ def _resolve_repo_path(p: str) -> Path:
 
 # ------------------------------------------------------------------ Subcommand: serve
 def cmd_serve(args: argparse.Namespace) -> int:
-    if not CONFIG_PATH.is_file():
+    cfg_path = _resolve_repo_path(args.config) if getattr(args, "config", None) else CONFIG_PATH
+    if not cfg_path.is_file():
         print(
-            f"ERROR: {CONFIG_PATH} not found. Run `python ad107_forge.py tune` "
+            f"ERROR: {cfg_path} not found. Run `python ad107_forge.py tune` "
             "or copy `basalt_ad107.example.json` to `basalt_ad107.json` first.",
             file=sys.stderr,
         )
         return 1
-    cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     model = _resolve_repo_path(cfg["model"])
     prof = _resolve_repo_path(cfg["profile"]) if cfg.get("profile") else Path("")
+    basalt_exe = _resolve_repo_path(cfg["engine_exe"]) if cfg.get("engine_exe") else BASALT_EXE
     host = args.host or cfg.get("server", {}).get("host", "0.0.0.0")
     port = int(args.port or cfg.get("server", {}).get("port", 8080))
 
@@ -523,7 +525,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     py_exe = str(VENV_PYTHON) if VENV_PYTHON.is_file() else sys.executable
     cmd = [
-        str(BASALT_EXE),
+        str(basalt_exe),
         "serve",
         str(model),
         "--python",
@@ -548,7 +550,8 @@ def main() -> int:
     p_tune.add_argument("--model", default=str(DEFAULT_MODEL))
     p_tune.add_argument("--profile", default=str(DEFAULT_PROF))
 
-    p_serve = sub.add_parser("serve", help="Start OpenAI-compatible server using basalt_ad107.json")
+    p_serve = sub.add_parser("serve", help="Start OpenAI-compatible server using a forge config JSON")
+    p_serve.add_argument("--config", default=str(CONFIG_PATH), help="Path to config JSON (default: basalt_ad107.json)")
     p_serve.add_argument("--host", default=None)
     p_serve.add_argument("--port", type=int, default=None)
 

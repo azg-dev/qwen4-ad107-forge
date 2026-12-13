@@ -1,0 +1,39 @@
+{
+  "schema": "ad107_forge_v2",
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 4050 Laptop GPU",
+    "ram_total_gib": 15.63
+  },
+  "engine_exe": "Basalt-Ada/bin/basalt.exe",
+  "model": "models/Qwen4-35B-A3B-baseline.basalt",
+  "profile": "models/Qwen4-35B-A3B-baseline.prof",
+  "quant_tag": "UD-IQ2_S+Q8_0_Engram",
+  "winner_name": "k8v4_kvres20480_64k_vram512_ram768_spec8",
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8080
+  },
+  "engine_flags": [
+    "--kv",
+    "k8v4",
+    "--kv-resident",
+    "20480",
+    "--max-context",
+    "65536",
+    "--checkpoint-pool-mib",
+    "256",
+    "--conversation-cache-mib",
+    "0",
+    "--vram-reserve-mib",
+    "512",
+    "--ram-reserve-mib",
+    "768",
+    "--drafter",
+    "dflash2",
+    "--spec",
+    "8",
+    "--compact-ram-floor",
+    "--expert-profile",
+    "models/Qwen4-35B-A3B-baseline.prof"
+  ]
+}

@@ -1,6 +1,11 @@
 # Qwen4 AD107 Forge — Basalt-Ada Source Architecture Audit
 
-> **Note:** This audit was conducted in Phase 1 prior to custom patching. For final empirical ABBA verdicts on every candidate patch (including why `--compact-ram-floor` was kept while hard thread pinning, `--dm-iq3`, `--l2-persist`, and `--hit-coupled-spec` were reverted), see [BENCHMARKS.md](BENCHMARKS.md).
+> **Status & Post-Upgrade Update (`v0.7.2-ada.6+` / `cc07e2290`):** This audit originally analyzed `b79df2a0` prior to custom patching and was later re-verified during the `ad107-64k-safe-max` upgrade to `v0.7.2-ada.6+` (`2c0ddeb35`).
+> - **Resolved upstream in `v0.7.2-ada.6+`:** PR #2 `sm_89` fused 2048-wide `hc_fused.cu` (`cp.async`), segmented split GDN, warp `resident_plan`, Ada FP8 Tensor Core `hc_fp8_mix_read`, PR #7 `k8v4` paged KV streaming (`--kv-resident` unlocked for `k8v4`!), `tier2` SSD/RAM adaptive promotion, and `POST /v1/trim` (reclaiming up to `+1.22 GiB` idle RAM between requests).
+> - **Still required and ported in `patches/ada6-64k/`:**
+>   1. `--compact-ram-floor` (`src/core/expert_source.cpp`, `src/models/qwen4exp/load/resident_load.cpp`, `flags.cpp`, `help.cpp`) — upstream still stacks `3.5 GiB` desktop DirectDecode cushions on top of `--ram-reserve-mib`.
+>   2. Windows WDDM spin-graph deadlock fix (`execution.cpp`, `batch.cpp`, `qfn_solo.cpp`, `tiers.cpp`) — upstream still launches `taps_hook_`, deferred `ba_thr` copies, and `early_sample` after `cudaGraphLaunch` while the verify graph spins on `h_flag_`, which deadlocks Windows 11 WDDM (`CUDA 13.4`).
+> - **Empirical ABBA verdicts & 64K measurements:** See [BENCHMARKS.md](BENCHMARKS.md).
 
 Target hardware:
 - **GPU:** NVIDIA RTX 4050 Mobile (AD107, `sm_89`, 20 SMs, 24 MiB L2 reported by CUDA, 6 GB GDDR6 192 GB/s, PCIe 4.0 x8)
