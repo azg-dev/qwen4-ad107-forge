@@ -9,13 +9,101 @@
       },
       "models": {
         "qwen4": {
-          "name": "Qwen4 35B A3B",
+          "name": "Qwen4 35B A3B (Baseline 64K)",
           "modelID": "Qwen4-35B-A3B UD-IQ2_S + Q8_0 Engram",
           "capabilities": {
             "tools": true,
             "input": ["text"],
-            "output": ["text"]
+            "output": ["text"],
+            "reasoning": {
+              "supported": true,
+              "toggle": true,
+              "effort": ["none", "low", "high", "xhigh"]
+            }
           },
+          "variants": [
+            { "id": "off", "body": { "reasoning_effort": "none" } },
+            { "id": "low", "body": { "reasoning_effort": "low" } },
+            { "id": "high", "body": { "reasoning_effort": "high" } },
+            { "id": "xhigh", "body": { "reasoning_effort": "xhigh" } }
+          ],
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          }
+        },
+        "qwen4-ablit": {
+          "name": "Qwen4 35B A3B (SC117 Abliterated 64K)",
+          "modelID": "Qwen4-35B-A3B Abliterated UD-IQ2_XS + Q8_0 Engram",
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"],
+            "reasoning": {
+              "supported": true,
+              "toggle": true,
+              "effort": ["none", "low", "high", "xhigh"]
+            }
+          },
+          "variants": [
+            { "id": "off", "body": { "reasoning_effort": "none" } },
+            { "id": "low", "body": { "reasoning_effort": "low" } },
+            { "id": "high", "body": { "reasoning_effort": "high" } },
+            { "id": "xhigh", "body": { "reasoning_effort": "xhigh" } }
+          ],
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          }
+        },
+        "qwen4-swift": {
+          "name": "Qwen4 35B A3B (Swift GSQ-RCO IQ3_XXS 64K · xhigh)",
+          "modelID": "Swift-Qwen4-35B-A3B GSQ-RCO IQ3_XXS + Q8_0 Engram",
+          "body": {
+            "reasoning_effort": "xhigh"
+          },
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"],
+            "reasoning": {
+              "supported": true,
+              "toggle": true,
+              "effort": ["none", "low", "high", "xhigh"]
+            }
+          },
+          "variants": [
+            { "id": "xhigh", "body": { "reasoning_effort": "xhigh" } },
+            { "id": "high", "body": { "reasoning_effort": "high" } },
+            { "id": "low", "body": { "reasoning_effort": "low" } },
+            { "id": "off", "body": { "reasoning_effort": "none" } }
+          ],
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          }
+        },
+        "qwen4-writing": {
+          "name": "Qwen4 35B A3B (Panda-1 Writing 64K · Thinking OFF)",
+          "modelID": "Qwen4-35B-A3B Panda-1 Writing (UD-IQ2_S + Q8_0 Engram)",
+          "body": {
+            "reasoning_effort": "none"
+          },
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"],
+            "reasoning": {
+              "supported": true,
+              "toggle": true,
+              "effort": ["none", "low", "high"]
+            }
+          },
+          "variants": [
+            { "id": "off", "body": { "reasoning_effort": "none" } },
+            { "id": "low", "body": { "reasoning_effort": "low" } },
+            { "id": "high", "body": { "reasoning_effort": "high" } }
+          ],
           "limit": {
             "context": 65536,
             "output": 8192
