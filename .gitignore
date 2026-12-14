@@ -23,9 +23,11 @@ basalt_ad107.json
 basalt_ad107_64k.json
 basalt_ad107_64k_ablit.json
 basalt_ad107_64k_swift_iq3.json
+basalt_ad107_64k_writing.json
 
 # Runtime PID and server logs
 qwen4.pid
+qwen4.active
 qwen4_server.log
 qwen4_server.err.log
 *.log

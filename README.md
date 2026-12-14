@@ -60,32 +60,34 @@ Generic local-LLM configs assume 12–24 GB VRAM, 32–64 GB RAM, and PCIe x16. 
 
 ---
 
-## Three Side-by-Side 64K Local Profiles (`v0.7.2-ada.6+`, Uncontested VRAM)
+## Four Side-by-Side 64K Local Profiles (`v0.7.2-ada.6+`, Uncontested VRAM)
 
-All three packs share the identical `k8v4 --kv-resident 20480` 64K engine build, standalone `Q8_0` Engram, `DFlash2` (`spec=8`), and `0.0%` live SSD decode spill (full breakdown & `xhigh` coding head-to-head in [docs/BENCHMARKS.md](docs/BENCHMARKS.md#8-three-way-local-profile-scorecard-baseline-vs-sc117-vs-swift-gsq-rco-iq3_xxs)):
+All four packs share the identical `k8v4 --kv-resident 20480` 64K engine build, standalone `Q8_0` Engram, `DFlash2` (`spec=8`), and `0.0%` live SSD decode spill (full breakdown & writing/coding evaluations in [docs/BENCHMARKS.md](docs/BENCHMARKS.md#8-four-way-local-profile-scorecard-baseline-vs-sc117-vs-swift-vs-panda-1-writing)):
 
-| Local Profile | Launcher | Pack Size (`experts`) | 16K `pp4096` / `conv` / `struct` | 64K Prefill / Conv / Struct | 64K VRAM Hit / SSD | Min Free RAM / Peak GPU | Highlights |
+| Local Profile | Launcher | Pack Size (`experts`) | 32K Prefill / Conv / Struct | 64K Prefill / Conv / Struct | 64K VRAM Hit / SSD | Min Free RAM / Peak GPU | Highlights |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Baseline (`UD-IQ2_S`)** | `qwen4-64k` | `34.50 GiB` (`10.67 GiB`) | `875` / **`47.2`** / **`106.4 tok/s`** | **`1,006–1,061`** / `32.1` / `35.1 tok/s` | `78.8%` / `0.0%` | `1.76 GiB` / `59°C` | `81.70%` 541-prompt IFEval · `3/3` 61K NIAH |
-| **SC117 (`UD-IQ2_XS`)** | `qwen4-64k-ablit` | `33.51 GiB` (`9.48 GiB`) | **`1,037`** / `46.3` / `97.7 tok/s` | `953–986` / **`36.6`** / **`39.8 tok/s`** | **`81.9%`** / `0.0%` | **`1.97 GiB`** / `59°C` | Fastest 64K decode · `3/3` 61K NIAH · `85%` IFEval-20 |
-| **Swift (`GSQ-RCO IQ3_XXS`)** | `qwen4-64k-swift` | `36.83 GiB` (`11.28 GiB`) | `652` / `37.6` / `81.6 tok/s` | `803–826` / `33.9` / `35.6 tok/s` | `79.5%` / `0.0%` | `1.86 GiB` / **`58°C`** | Tighter `xhigh` reasoning (`-23.5%` think tokens, `-11.2%` wall-clock vs `SC117`) |
+| **Baseline (`UD-IQ2_S`)** | `qwen4` | `34.50 GiB` (`10.67 GiB`) | `946–966` / `33.2` / `38.2 tok/s` | **`1,006–1,061`** / `32.1` / `35.1 tok/s` | `78.8%` / `0.0%` | `1.76 GiB` / `59°C` | `81.70%` 541-prompt IFEval · `3/3` 61K NIAH |
+| **SC117 (`UD-IQ2_XS`)** | `qwen4-ablit` | `33.51 GiB` (`9.48 GiB`) | **`1,000`** / `38.9` / `42.7 tok/s` | `953–986` / **`36.6`** / `39.8 tok/s` | `81.9%` / `0.0%` | **`1.97 GiB`** / `59°C` | Fastest 64K conv · `3/3` 61K NIAH · `85%` IFEval-20 |
+| **Swift (`GSQ-RCO IQ3_XXS`)** | `qwen4-swift` | `36.83 GiB` (`11.28 GiB`) | `770` / `31.7` / `37.1 tok/s` | `803–826` / `33.9` / `35.6 tok/s` | `79.5%` / `0.0%` | `1.86 GiB` / **`58°C`** | Tighter `xhigh` reasoning (`-23.5%` think tokens vs `SC117`) |
+| **Panda-1 Writing (`LoRA r=64`)** | `qwen4-writing` | `34.49 GiB` (`10.67 GiB`) | `925–959` / **`41.0`** / **`44.9 tok/s`** | `920–937` / `33.9` / **`41.9 tok/s`** | **`83.3%`** / `0.0%` | `1.74 GiB` / `59°C` | Human prose voice (thinking OFF default) · `0.0%` SSD spill |
 
 ---
 
-## Daily Usage (Three 64K Profiles + 16K Fallback)
+## Daily Usage (64K-Default Profiles + Smart Hot-Swap + 16K Fallback)
 
-All profiles serve on `http://127.0.0.1:8080/v1` (OpenAI- and Anthropic-compatible) and can be toggled globally once the repo folder is on your User `PATH` (use `<profile> restart` to hot-swap cleanly from another running model):
+All profiles serve on `http://127.0.0.1:8080/v1` (OpenAI- and Anthropic-compatible) and can be controlled globally once the repo folder is on your User `PATH`. Running `<profile>` toggles that model ON/OFF; calling a different `<profile>` (or `<profile> start` / `<profile> chat`) while another profile is active automatically hot-swaps cleanly (stops the old server, waits for full VRAM release, and loads the requested model). Backward-compatible `qwen4-64k*` aliases are preserved.
 
 ```powershell
-# Safe-Max 64K profiles (65,536 context, k8v4 paged KV, v0.7.2-ada.6+)
-qwen4-64k              # Baseline UD-IQ2_S: toggle (or start|stop|restart|chat|trim|status|logs)
-qwen4-64k-ablit        # SC117 Abliterated UD-IQ2_XS: same commands
-qwen4-64k-swift        # Swift GSQ-RCO IQ3_XXS: same commands
-.\start-qwen4-64k.ps1 / .\start-qwen4-64k-ablit.ps1 / .\start-qwen4-64k-swift.ps1  # Foreground
+# Primary 64K-default profiles (65,536 context, k8v4 paged KV, v0.7.2-ada.6+)
+qwen4                  # Baseline UD-IQ2_S: toggle (or start|stop|restart|chat|trim|status|logs)
+qwen4-ablit            # SC117 Abliterated UD-IQ2_XS: same commands
+qwen4-swift            # Swift GSQ-RCO IQ3_XXS: same commands
+qwen4-writing          # Panda-1 Writing (LoRA r=64): same commands (`chat` defaults to --mode fast / thinking OFF)
+.\start-qwen4.ps1 / .\start-qwen4-ablit.ps1 / .\start-qwen4-swift.ps1 / .\start-qwen4-writing.ps1  # Foreground
 
-# Fast 16K profile (16,384 context, intact fallback)
-qwen4                  # Toggle 16K server
-qwen4 chat             # Auto-start 16K server + open streaming terminal chat UI
+# Explicit legacy 16K fallback (16,384 context, b79df2a0) & backward-compatible -64k shims
+qwen4-16k              # Legacy 16K fallback (same commands)
+qwen4-64k / qwen4-64k-ablit / qwen4-64k-swift / qwen4-64k-writing  # Thin aliases -> 64K-default commands
 .\try-qwen4.ps1        # One-command auto-start + chat launcher
 
 # Hardware audit, swap-safe tuning & telemetry
@@ -145,9 +147,9 @@ cmake --build build-ada6-64k --target basalt basalt-bench -j 3
 1. Download from `unsloth/Qwen4-35B-A3B-GGUF` and `RadixArk/Qwen4-35B-A3B-Dflash2`.
 2. Stamp the `Q8_0` Engram as split `2/2` via `engram/set_split.py`, convert with `Basalt-Ada/tools/convert/convert.py` (`--no-vision --compat-bf16` + DFlash2) into `models/Qwen4-35B-A3B-baseline.basalt`, and verify bitwise (`convert.py --verify` → `1022/1022` tensors, `0` differ).
 3. Generate a one-time routing profile `models/Qwen4-35B-A3B-baseline.prof` (`--expert-profile-save`; never enabled in daily serving).
-4. Copy `basalt_ad107_64k.example.json` → `basalt_ad107_64k.json` (and `basalt_ad107.example.json` → `basalt_ad107.json`) and launch `qwen4-64k chat`.
+4. Copy `basalt_ad107_64k.example.json` → `basalt_ad107_64k.json` (and `basalt_ad107.example.json` → `basalt_ad107.json`) and launch `qwen4 chat`.
 
-*(To pack `ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF` instead, use [scripts/convert_gsq_rco_to_basalt.py](scripts/convert_gsq_rco_to_basalt.py) to convert the 20 full-attention `BF16` `attn_k/attn_v` tensors to `Q8_0`, reuse the `Q8_0` Engram, carry over `DFlash2`, and run `--verify` in one pass.)*
+*(To pack `ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF`, use [scripts/convert_gsq_rco_to_basalt.py](scripts/convert_gsq_rco_to_basalt.py). To splice a dense/attention/GDN PEFT LoRA such as `aicodeking2/panda-1` directly into `baseline.basalt` without re-downloading GGUFs, use [scripts/merge_lora_into_basalt.py](scripts/merge_lora_into_basalt.py) with `--verify`.)*
 
 ---
 
@@ -162,11 +164,12 @@ qwen4-ad107-forge/
 ├── chat_qwen4.py                          # Streaming terminal chat UI (<think> separation + live TTFT & tok/s)
 ├── basalt_ad107_64k.example.json          # Portable Safe-Max 64K reference config (k8v4 + kv-resident 20480)
 ├── basalt_ad107.example.json              # Portable 16K reference config
-├── qwen4-64k.ps1 / qwen4-64k.cmd          # One-word toggle & controller for Baseline 64K
-├── qwen4-64k-ablit.ps1 / .cmd             # One-word toggle & controller for SC117 Abliterated 64K
-├── qwen4-64k-swift.ps1 / .cmd             # One-word toggle & controller for Swift GSQ-RCO IQ3_XXS 64K
-├── qwen4.ps1 / qwen4.cmd                  # One-word toggle & controller for 16K fallback
-├── start-qwen4-64k*.ps1 / start-qwen4.ps1 # Foreground launchers
+├── qwen4.ps1 / .cmd                       # 64K-default Baseline controller (alias: qwen4-64k)
+├── qwen4-ablit.ps1 / .cmd                 # 64K-default SC117 Abliterated controller (alias: qwen4-64k-ablit)
+├── qwen4-swift.ps1 / .cmd                 # 64K-default Swift GSQ-RCO controller (alias: qwen4-64k-swift)
+├── qwen4-writing.ps1 / .cmd               # 64K-default Panda-1 Writing controller (alias: qwen4-64k-writing)
+├── qwen4-16k.ps1 / .cmd                   # Explicit legacy 16K fallback controller
+├── start-qwen4*.ps1                       # Foreground launchers (primary + -64k aliases + -16k)
 ├── try-qwen4.ps1                          # One-command auto-start + chat launcher
 ├── patches/
 │   ├── ada6-64k/                          # Ported v0.7.2-ada.6+ (cc07e2290) patches (64K stack)
@@ -175,7 +178,9 @@ qwen4-ad107-forge/
 │   ├── 0001-compact-ram-floor.patch       # Legacy b79df2a0 --compact-ram-floor patch
 │   └── 0002-win32-wddm-deadlock-fix.patch # Legacy b79df2a0 Windows WDDM deadlock fix
 ├── scripts/
+│   ├── qwen4_profile_ctl.ps1              # Shared lifecycle & smart hot-swap controller for all profiles
 │   ├── convert_gsq_rco_to_basalt.py       # Reproducible GSQ-RCO GGUF -> Basalt-Ada v2 converter & verifier
+│   ├── merge_lora_into_basalt.py          # Zero-redownload PEFT LoRA -> Basalt-Ada v2 splicer & verifier
 │   ├── telemetry_watchdog.py              # Hardware-longevity watchdog (RAM, GPU temp/VRAM, CPU/ACPI, paging)
 │   ├── bench_64k_suite.py                 # Real-corpus 16K/32K/64K sweep, 3-depth 61K NIAH & IFEval suite
 │   ├── ifeval_runner.py                   # Stock lm-eval 541-prompt Google IFEval harness with RAM/paging guard
@@ -195,6 +200,7 @@ qwen4-ad107-forge/
 - **[Unsloth](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)** — `UD-IQ2_S` dynamic quant and standalone `Q8_0` Engram shards.
 - **[SC117](https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF)** — `Qwen4-35B-A3B` abliterated `UD-IQ2_XS` dynamic quant.
 - **[ukisai](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF)** — `Swift-Qwen4-35B-A3B` GSQ-RCO `IQ3_XXS` GGUF quant.
+- **[aicodeking2/panda-1](https://huggingface.co/aicodeking2/panda-1)** — `Panda-1` (`r=64` SMPO) natural human writing LoRA adapter for `Qwen4-35B-A3B`.
 - **[RadixArk](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)** — `DFlash2` 5-layer block-diffusion speculative drafter.
 - **Qwen Team** — `Qwen4-35B-A3B`.
 

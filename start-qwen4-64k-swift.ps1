@@ -1,4 +1,3 @@
-﻿# start-qwen4-64k-swift.ps1 — Foreground launcher for the Safe-Max 64K Swift (GSQ-RCO IQ3_XXS) Qwen4-35B-A3B server
+﻿# start-qwen4-64k-swift.ps1 — Backward-compatible alias forwarding to `start-qwen4-swift.ps1`
 $ErrorActionPreference = "Stop"
-$Root = $PSScriptRoot
-& python (Join-Path $Root "ad107_forge.py") serve --config (Join-Path $Root "basalt_ad107_64k_swift_iq3.json") @args
+& (Join-Path $PSScriptRoot "start-qwen4-swift.ps1") @args

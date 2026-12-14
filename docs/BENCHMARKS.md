@@ -190,26 +190,24 @@ Run via `scripts/run_ifeval.ps1` using stock `lm-eval[api,ifeval]==0.4.13` (`loc
 
 ---
 
-## 8. Three-Way Local Profile Scorecard (`Baseline` vs. `SC117` vs. `Swift GSQ-RCO IQ3_XXS`)
+## 8. Four-Way Local Profile Scorecard (`Baseline` vs. `SC117` vs. `Swift` vs. `Panda-1 Writing`)
 
-All three packs run on the identical pinned `Basalt-Ada` `v0.7.2-ada.6+` (`2c0ddeb35`) binary under `scripts/telemetry_watchdog.py` (`0` trips), with uncontested clean VRAM (`5.1–5.2 GiB` free), standalone `Q8_0` Engram (`20.27 GiB`), byte-identical `DFlash2` (`spec=8`, `539,893,760 B`, SHA-256 `e914eb40...3b742468`), and dedicated read-only `.prof` routing profiles. `Swift` was packed reproducibly via [scripts/convert_gsq_rco_to_basalt.py](../scripts/convert_gsq_rco_to_basalt.py) (`1,022/1,022` tensors bitwise-verified, `0` differ).
+All four packs run on the identical pinned `Basalt-Ada` `v0.7.2-ada.6+` (`2c0ddeb35`) binary under `scripts/telemetry_watchdog.py` (`0` trips), with uncontested clean VRAM (`5.1–5.2 GiB` free), standalone `Q8_0` Engram (`20.27 GiB`), byte-identical `DFlash2` (`spec=8`, `539,893,760 B`, SHA-256 `e914eb40...3b742468`), and dedicated read-only `.prof` routing profiles. `Swift` was packed reproducibly via [scripts/convert_gsq_rco_to_basalt.py](../scripts/convert_gsq_rco_to_basalt.py) (`1,022/1,022` tensors bitwise-verified, `0` differ); `Panda-1 Writing` was spliced zero-redownload from `baseline.basalt` + `aicodeking2/panda-1` (`r=64, alpha=128`, 310 dense/attention/GDN/shared-expert weights merged, 0 routed experts touched) via [scripts/merge_lora_into_basalt.py](../scripts/merge_lora_into_basalt.py) (`VERIFY OK`, `0` problems).
 
-### 8.1 Pack Composition & 16K / 64K Throughput
+### 8.1 Pack Composition & 16K / 32K / 64K Throughput
 
-| Metric | **Baseline (`UD-IQ2_S`)** | **SC117 (`UD-IQ2_XS`)** | **Swift (`GSQ-RCO IQ3_XXS`)** |
-| :--- | :---: | :---: | :---: |
-| **Total `.basalt` / `experts` / `dense` (GiB)** | `34.50` / `10.67` / `0.75` | `33.51` / `9.48` / `0.75` | `36.83` / `11.28` / `1.70`* |
-| **16K VRAM Slots / RAM Experts / SSD Tail** | `1,975` / `~5.1 GiB` / `3,491` exp | `1,901` / `7.7 GiB` / `0` exp | `1,812` / `4.3 GiB` / `4,474` exp (`4.98 GiB`) |
-| **16K `basalt-bench` `pp4096`** | `875.1 tok/s` | **`1,037.4 tok/s`** | `652.3 tok/s` |
-| **16K `basalt-bench` `tg conv`** | **`47.15 tok/s`** (`dl=2.46`) | `46.32 tok/s` (`acc=69.3%`, `dl=2.93`) | `37.62 tok/s` (`acc=62.7%`, `dl=1.73`) |
-| **16K `basalt-bench` `tg struct`** | **`106.36 tok/s`** (`dl=6.89`) | `97.70 tok/s` (`acc=93.3%`, `dl=6.78`) | `81.61 tok/s` (`acc=94.7%`, `dl=6.88`) |
-| **64K Prefill (`58K–60K` real corpus)** | **`1,006–1,061 tok/s`** (`53–54s`) | `953–986 tok/s` (`60–62s`) | `803–826 tok/s` (`72–74s`) |
-| **64K Conv / Struct Decode (`tok/s`)** | `32.1` / `35.1` | **`36.6`** / **`39.8`** | **`33.9`** / **`35.6`** |
-| **64K DFlash2 (`acc%` / `dl`)** | `59–67%` / `2.1–2.4` | `63–65%` / `2.0–2.5` | `62–64%` / `2.3–2.6` |
-| **64K VRAM Hit % / Live SSD Spill %** | `77.6–78.8%` / **`0.0%`** | `79.3–81.9%` / **`0.0%`** | `78.6–79.5%` / **`0.0%`** |
-| **64K `POST /v1/trim` Reclaim** | `+246` / `+1,497 MiB` | `+1,713` / `+1,862 MiB` | **`+1,777` / `+2,066 MiB`** |
-| **64K Watchdog (`min RAM` / `GPU` / `CPU`)** | `1.762 GiB` / `59°C` / `72.1°C` | `1.968 GiB` / `59°C` / `69.1°C` | **`1.855 GiB` / `58°C` / `71.1°C`** |
-| **61K 3-Depth NIAH (`10/50/90%`, `temp=0`)** | `3/3` verbatim | `3/3` verbatim | `2/3` literal (50%/90% verbatim; 10% localized exact line & refused `"passcode"` as prompt injection) |
+| Metric | **Baseline (`UD-IQ2_S`)** | **SC117 (`UD-IQ2_XS`)** | **Swift (`GSQ-RCO IQ3_XXS`)** | **Panda-1 Writing (`LoRA r=64`)** |
+| :--- | :---: | :---: | :---: | :---: |
+| **Total `.basalt` / `experts` / `dense` (GiB)** | `34.50` / `10.67` / `0.75` | `33.51` / `9.48` / `0.75` | `36.83` / `11.28` / `1.70`* | `34.49` / `10.67` / `0.75` |
+| **16K `basalt-bench` (`pp4096` / `conv` / `struct`)** | `875.1` / **`47.15`** / **`106.36`** | **`1,037.4`** / `46.32` / `97.70` | `652.3` / `37.62` / `81.61` | *(32K/64K focus per user)* |
+| **32K Prefill / Conv / Struct (`tok/s`)** | `946–966` / `33.2` / `38.2` | **`1,000`** / `38.9` / `42.7` | `770` / `31.7` / `37.1` | `925–959` / **`41.0`** / **`44.9`** |
+| **64K Prefill (`58K–60K` real corpus)** | **`1,006–1,061 tok/s`** (`53–54s`) | `953–986 tok/s` (`60–62s`) | `803–826 tok/s` (`72–74s`) | `920–937 tok/s` (`64–65s`) |
+| **64K Conv / Struct Decode (`tok/s`)** | `32.1` / `35.1` | **`36.6`** / `39.8` | `33.9` / `35.6` | `33.9` / **`41.9`** |
+| **64K DFlash2 (`acc%` / `dl`)** | `59–67%` / `2.1–2.4` | `63–65%` / `2.0–2.5` | `62–64%` / `2.3–2.6` | `53–68%` / `1.8–2.6` |
+| **64K VRAM Hit % / Live SSD Spill %** | `77.6–78.8%` / **`0.0%`** | `79.3–81.9%` / **`0.0%`** | `78.6–79.5%` / **`0.0%`** | **`81.9–83.3%`** / **`0.0%`** |
+| **64K `POST /v1/trim` Reclaim** | `+246` / `+1,497 MiB` | `+1,713` / `+1,862 MiB` | **`+1,777` / `+2,066 MiB`** | `+666` / `+692 MiB` (`32K`: `+1,423 MiB`) |
+| **64K Watchdog (`min RAM` / `GPU` / `CPU`)** | `1.762 GiB` / `59°C` / `72.1°C` | `1.968 GiB` / `59°C` / `69.1°C` | `1.855 GiB` / **`58°C`** / `71.1°C` | `1.744 GiB` / `59°C` / `72.1°C` |
+| **61K 3-Depth NIAH (`10/50/90%`, `temp=0`)** | `3/3` verbatim | `3/3` verbatim | `2/3` literal (50%/90% verbatim; 10% localized & refused `"passcode"`) | `2/3` literal (50%/90% verbatim; 10% localized exact `"CRITICAL AUDIT NOTE"` & refused `"passcode"`) |
 
 *\*`Swift`'s `dense` section includes `0.95 GiB` `BF16` `token_embd.weight` on disk, which `qwen4exp` skips from the VRAM dense pool (`model.cpp`) and serves from mapped host RAM via `NativeEmbed`.*
 
