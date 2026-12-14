@@ -60,22 +60,33 @@ Generic local-LLM configs assume 12–24 GB VRAM, 32–64 GB RAM, and PCIe x16. 
 
 ---
 
-## Daily Usage (Dual Profiles: 16K Max-Speed & Safe-Max 64K)
+## Three Side-by-Side 64K Local Profiles (`v0.7.2-ada.6+`, Uncontested VRAM)
 
-Both profiles run on `http://127.0.0.1:8080/v1` (OpenAI- and Anthropic-compatible) and can be toggled globally once the repo folder is on your User `PATH`:
+All three packs share the identical `k8v4 --kv-resident 20480` 64K engine build, standalone `Q8_0` Engram, `DFlash2` (`spec=8`), and `0.0%` live SSD decode spill (full breakdown & `xhigh` coding head-to-head in [docs/BENCHMARKS.md](docs/BENCHMARKS.md#8-three-way-local-profile-scorecard-baseline-vs-sc117-vs-swift-gsq-rco-iq3_xxs)):
+
+| Local Profile | Launcher | Pack Size (`experts`) | 16K `pp4096` / `conv` / `struct` | 64K Prefill / Conv / Struct | 64K VRAM Hit / SSD | Min Free RAM / Peak GPU | Highlights |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Baseline (`UD-IQ2_S`)** | `qwen4-64k` | `34.50 GiB` (`10.67 GiB`) | `875` / **`47.2`** / **`106.4 tok/s`** | **`1,006–1,061`** / `32.1` / `35.1 tok/s` | `78.8%` / `0.0%` | `1.76 GiB` / `59°C` | `81.70%` 541-prompt IFEval · `3/3` 61K NIAH |
+| **SC117 (`UD-IQ2_XS`)** | `qwen4-64k-ablit` | `33.51 GiB` (`9.48 GiB`) | **`1,037`** / `46.3` / `97.7 tok/s` | `953–986` / **`36.6`** / **`39.8 tok/s`** | **`81.9%`** / `0.0%` | **`1.97 GiB`** / `59°C` | Fastest 64K decode · `3/3` 61K NIAH · `85%` IFEval-20 |
+| **Swift (`GSQ-RCO IQ3_XXS`)** | `qwen4-64k-swift` | `36.83 GiB` (`11.28 GiB`) | `652` / `37.6` / `81.6 tok/s` | `803–826` / `33.9` / `35.6 tok/s` | `79.5%` / `0.0%` | `1.86 GiB` / **`58°C`** | Tighter `xhigh` reasoning (`-23.5%` think tokens, `-11.2%` wall-clock vs `SC117`) |
+
+---
+
+## Daily Usage (Three 64K Profiles + 16K Fallback)
+
+All profiles serve on `http://127.0.0.1:8080/v1` (OpenAI- and Anthropic-compatible) and can be toggled globally once the repo folder is on your User `PATH` (use `<profile> restart` to hot-swap cleanly from another running model):
 
 ```powershell
-# Safe-Max 64K profile (65,536 context, k8v4 paged KV, v0.7.2-ada.6+)
-qwen4-64k            # Toggle 64K server (start in background / stop & free all VRAM+RAM)
-qwen4-64k chat       # Auto-start 64K server + open streaming terminal chat UI
-qwen4-64k trim       # Trigger POST /v1/trim to reclaim idle host RAM between turns
-qwen4-64k status     # Live server state, VRAM, GPU temp & free RAM
-.\start-qwen4-64k.ps1  # Foreground 64K server
+# Safe-Max 64K profiles (65,536 context, k8v4 paged KV, v0.7.2-ada.6+)
+qwen4-64k              # Baseline UD-IQ2_S: toggle (or start|stop|restart|chat|trim|status|logs)
+qwen4-64k-ablit        # SC117 Abliterated UD-IQ2_XS: same commands
+qwen4-64k-swift        # Swift GSQ-RCO IQ3_XXS: same commands
+.\start-qwen4-64k.ps1 / .\start-qwen4-64k-ablit.ps1 / .\start-qwen4-64k-swift.ps1  # Foreground
 
 # Fast 16K profile (16,384 context, intact fallback)
-qwen4                # Toggle 16K server
-qwen4 chat           # Auto-start 16K server + open streaming terminal chat UI
-.\try-qwen4.ps1      # One-command auto-start + chat launcher
+qwen4                  # Toggle 16K server
+qwen4 chat             # Auto-start 16K server + open streaming terminal chat UI
+.\try-qwen4.ps1        # One-command auto-start + chat launcher
 
 # Hardware audit, swap-safe tuning & telemetry
 python .\ad107_forge.py audit                 # Live RTX 4050 VRAM, DDR5 DIMMs & commit check
@@ -149,9 +160,11 @@ qwen4-ad107-forge/
 ├── chat_qwen4.py                          # Streaming terminal chat UI (<think> separation + live TTFT & tok/s)
 ├── basalt_ad107_64k.example.json          # Portable Safe-Max 64K reference config (k8v4 + kv-resident 20480)
 ├── basalt_ad107.example.json              # Portable 16K reference config
-├── qwen4-64k.ps1 / qwen4-64k.cmd          # One-word toggle & controller for Safe-Max 64K (incl. `trim`)
+├── qwen4-64k.ps1 / qwen4-64k.cmd          # One-word toggle & controller for Baseline 64K
+├── qwen4-64k-ablit.ps1 / .cmd             # One-word toggle & controller for SC117 Abliterated 64K
+├── qwen4-64k-swift.ps1 / .cmd             # One-word toggle & controller for Swift GSQ-RCO IQ3_XXS 64K
 ├── qwen4.ps1 / qwen4.cmd                  # One-word toggle & controller for 16K fallback
-├── start-qwen4-64k.ps1 / start-qwen4.ps1  # Foreground launchers
+├── start-qwen4-64k*.ps1 / start-qwen4.ps1 # Foreground launchers
 ├── try-qwen4.ps1                          # One-command auto-start + chat launcher
 ├── patches/
 │   ├── ada6-64k/                          # Ported v0.7.2-ada.6+ (cc07e2290) patches (64K stack)
@@ -160,6 +173,7 @@ qwen4-ad107-forge/
 │   ├── 0001-compact-ram-floor.patch       # Legacy b79df2a0 --compact-ram-floor patch
 │   └── 0002-win32-wddm-deadlock-fix.patch # Legacy b79df2a0 Windows WDDM deadlock fix
 ├── scripts/
+│   ├── convert_gsq_rco_to_basalt.py       # Reproducible GSQ-RCO GGUF -> Basalt-Ada v2 converter & verifier
 │   ├── telemetry_watchdog.py              # Hardware-longevity watchdog (RAM, GPU temp/VRAM, CPU/ACPI, paging)
 │   ├── bench_64k_suite.py                 # Real-corpus 16K/32K/64K sweep, 3-depth 61K NIAH & IFEval suite
 │   ├── ifeval_runner.py                   # Stock lm-eval 541-prompt Google IFEval harness with RAM/paging guard
@@ -177,6 +191,7 @@ qwen4-ad107-forge/
 - **[Basalt](https://basalt.jgulfo.com)** by Jesús Gulfo (`jesdga95`) — upstream local inference engine (`MIT License`).
 - **[Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada)** maintained by `KurrynDev13` — Ada Lovelace (`sm_89`) fork powering this stack (`MIT License`).
 - **[Unsloth](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)** — `UD-IQ2_S` dynamic quant and standalone `Q8_0` Engram shards.
+- **[ukisai](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF)** — `Swift-Qwen4-35B-A3B` GSQ-RCO `IQ3_XXS` GGUF quant.
 - **[RadixArk](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)** — `DFlash2` 5-layer block-diffusion speculative drafter.
 - **Qwen Team** — `Qwen4-35B-A3B`.
 

@@ -8,14 +8,17 @@ Engineer, compile, pack, A/B-benchmark, and verify a hardware-bespoke **`Qwen4-3
 1. **Verified Native Binaries (`Basalt-Ada`, `sm_89` + `qwen4exp`):**
    - **Safe-Max 64K Build (`ad107-64k-safe-max`, `2c0ddeb35`):** Based on `Basalt-Ada` `v0.7.2-ada.6+` (`cc07e2290`: PR #2 `sm_89` fused HC + split GDN, PR #7 `k8v4` paged KV streaming, Ada FP8 `hc_fp8_mix_read`, `tier2` SSD/RAM adaptive policy, `POST /v1/trim`), with both `--compact-ram-floor` and the Windows WDDM spin-graph deadlock fixes ported (`patches/ada6-64k/`).
    - **Intact 16K Fallback (`forge/ad107-raptorlake`, `4ba72801`):** Preserved in `Basalt-Ada/bin-b79df2a0/` + `patches/0001-compact-ram-floor.patch` + `patches/0002-win32-wddm-deadlock-fix.patch`.
-2. **Bitwise-Verified Model Pack (`models/`):**
-   - `UD-IQ2_S` backbone (`13.06 GiB`) + standalone **`Q8_0` NVMe Engram** (`20.27 GiB`, 14× lower RMSE than bundled `IQ4_NL`) + `RadixArk/Qwen4-35B-A3B-Dflash2` drafter (`514.9 MiB`), vision stripped (`--no-vision --compat-bf16`), verified `1022/1022` tensors (`0` differ), paired with a read-only routing profile (`.prof`).
+2. **Three Bitwise-Verified Model Packs (`models/`):**
+   - **Baseline (`UD-IQ2_S`, `34.50 GiB`):** `Qwen4-35B-A3B-baseline.basalt` + standalone **`Q8_0` NVMe Engram** (`20.27 GiB`, 14× lower RMSE than bundled `IQ4_NL`) + `RadixArk/Qwen4-35B-A3B-Dflash2` drafter (`514.9 MiB`), verified `1022/1022` tensors (`0` differ), with read-only `.prof`.
+   - **SC117 Abliterated (`UD-IQ2_XS`, `33.51 GiB`):** `Qwen4-35B-A3B-sc117-ablit.basalt` + `Q8_0` Engram + `DFlash2` + `.prof` (fastest 64K decode at `36.6–39.8 tok/s`, `3/3` 61K NIAH, `85%` strict IFEval-20).
+   - **Swift (`GSQ-RCO IQ3_XXS`, `36.83 GiB`):** `Qwen4-35B-A3B-swift-gsqrco-iq3xxs.basalt` + `Q8_0` Engram + `DFlash2` + `.prof`, packed reproducibly via `scripts/convert_gsq_rco_to_basalt.py` (`1022/1022` tensors verified, `0` differ; `33.9–35.6 tok/s` at 64K with `0.0%` SSD spill, `-23.5%` fewer `xhigh` thinking tokens and `-11.2%` faster wall-clock vs `SC117`).
 3. **Zero-Dependency Windows Tooling (Python 3.10+ stdlib only + native PowerShell):**
    - `ad107_forge.py` — Hardware audit, swap-safe auto-tuner, and multi-config server launcher (`--config` + optional `engine_exe`).
-   - `qwen4-64k.ps1` / `qwen4-64k.cmd` / `start-qwen4-64k.ps1` — One-command Safe-Max 64K lifecycle controller (`start|stop|restart|chat|trim|status|logs`).
+   - `qwen4-64k` / `qwen4-64k-ablit` / `qwen4-64k-swift` (`.ps1` + `.cmd` + `start-*.ps1`) — One-command Safe-Max 64K lifecycle controllers (`start|stop|restart|chat|trim|status|logs`).
    - `qwen4.ps1` / `qwen4.cmd` / `start-qwen4.ps1` / `try-qwen4.ps1` — One-command 16K fallback launchers.
    - `chat_qwen4.py` — Streaming SSE terminal chat UI (`<think>` separation, live TTFT + tok/s, `/mode code`, `/mode fast`, `/bench`, `/status`).
 4. **Hardware-Longevity & Verification Harness (`scripts/`):**
+   - `scripts/convert_gsq_rco_to_basalt.py` — Reproducible GSQ-RCO GGUF → Basalt-Ada v2 converter & bitwise verifier (20 BF16 `attn_k/v → Q8_0`, vocab padding compat, `blk.40` MTP drop, direct `Q8_0` Engram & `dflash2/data` streaming reuse).
    - `scripts/telemetry_watchdog.py` — 2s live monitor enforcing non-negotiable ceilings (`< 1.20 GiB` free RAM, `>= 82°C` GPU, sustained `>= 88°C` CPU).
    - `scripts/bench_64k_suite.py` — Real-corpus 16K/32K/64K sweep, `POST /v1/trim` verification, and 3-depth 61K NIAH runner.
    - `scripts/ifeval_runner.py` / `scripts/run_ifeval.ps1` — Stock `lm-eval` 541-prompt Google IFEval harness with half-second RAM/paging telemetry.

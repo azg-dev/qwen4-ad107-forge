@@ -9,16 +9,19 @@ Authoritative project context, build rules, verified baselines, and hard guardra
 - **GPU:** NVIDIA GeForce RTX 4050 Laptop (`AD107`, `sm_89`, 20 SMs, `6,141 MiB` GDDR6 192 GB/s, PCIe 4.0 x8 ~12 GB/s H2D, 77W cap) + Intel UHD iGPU.
 - **CPU:** Intel Core i5-13420H (4 P-cores `EffClass 1` + 4 E-cores `EffClass 0`, AVX2 + AVX-VNNI + BMI2, no AVX-512).
 - **RAM:** `1×16 GB` single-channel DDR5-5200 (`15.63 GiB` usable, `35.2 GB/s` read — `2.96×` faster than PCIe 4.0 x8).
-- **Storage:** Secondary 1 TB PCIe 4.0 NVMe (`models/` directory junction) holding `Qwen4-35B-A3B-baseline.basalt` (`34.50 GiB`: `UD-IQ2_S` + standalone `Q8_0` Engram + `DFlash2`) and read-only `Qwen4-35B-A3B-baseline.prof` (`81.9 KB`).
+- **Storage:** Secondary 1 TB PCIe 4.0 NVMe (`models/` directory junction) holding three bitwise-verified `.basalt` packs (each with standalone `Q8_0` Engram + `DFlash2` + read-only `.prof`):
+  - `Qwen4-35B-A3B-baseline.basalt` (`34.50 GiB`, `UD-IQ2_S`) + `.prof`
+  - `Qwen4-35B-A3B-sc117-ablit.basalt` (`33.51 GiB`, `SC117 Abliterated UD-IQ2_XS`) + `.prof`
+  - `Qwen4-35B-A3B-swift-gsqrco-iq3xxs.basalt` (`36.83 GiB`, `ukisai/Swift GSQ-RCO IQ3_XXS`) + `.prof`
 - **Two Preserved Engine Builds:**
-  - **Safe-Max 64K (`ad107-64k-safe-max`, `2c0ddeb35`):** `Basalt-Ada/bin-ada6-64k/` (based on `v0.7.2-ada.6+` / `cc07e2290` + `patches/ada6-64k/`). Launched via `qwen4-64k` / `start-qwen4-64k.ps1` / `basalt_ad107_64k.json`.
+  - **Safe-Max 64K (`ad107-64k-safe-max`, `2c0ddeb35`):** `Basalt-Ada/bin-ada6-64k/` (based on `v0.7.2-ada.6+` / `cc07e2290` + `patches/ada6-64k/`). Launched via `qwen4-64k` (`basalt_ad107_64k.json`), `qwen4-64k-ablit` (`basalt_ad107_64k_ablit.json`), or `qwen4-64k-swift` (`basalt_ad107_64k_swift_iq3.json`).
   - **Legacy 16K Fallback (`forge/ad107-raptorlake`, `4ba72801`):** `Basalt-Ada/bin-b79df2a0/` (based on `b79df2a0` + `patches/0001` & `0002`). Launched via `qwen4` / `start-qwen4.ps1` / `basalt_ad107.json`.
 
 ---
 
 ## 2. Hard Invariants & Build Rules (Do Not Violate)
 
-1. **Never delete** `models/Qwen4-35B-A3B-baseline.basalt`, `models/Qwen4-35B-A3B-baseline.prof`, `Basalt-Ada/bin-b79df2a0/`, or `basalt_ad107.json`.
+1. **Never delete** `models/Qwen4-35B-A3B-baseline.basalt`, `models/Qwen4-35B-A3B-sc117-ablit.basalt`, `models/Qwen4-35B-A3B-swift-gsqrco-iq3xxs.basalt`, their `.prof` files, `Basalt-Ada/bin-b79df2a0/`, `basalt_ad107.json`, `basalt_ad107_64k.json`, `basalt_ad107_64k_ablit.json`, or `basalt_ad107_64k_swift_iq3.json`.
 2. **Native Windows x64 only:** Zero WSL2 paths. Custom orchestration/chat/watchdog scripts (`ad107_forge.py`, `chat_qwen4.py`, `scripts/telemetry_watchdog.py`, `scripts/bench_64k_suite.py`) must remain **Python 3.10+ stdlib only** (`Basalt-Ada` server tooling uses `.venv` Python 3.12+).
 3. **MSVC + Ninja Build Command (`-j 3` max on 16 GB RAM):**
    - Always stop `qwen4` / `qwen4-64k` before rebuilding so `basalt.exe` isn't locked.
@@ -39,7 +42,9 @@ Authoritative project context, build rules, verified baselines, and hard guardra
 | Profile | VRAM State | Prefill (`tok/s`) | Conv Decode (`tok/s`) | Struct Decode (`tok/s`) | VRAM Slots / Hit% | Min Free RAM | Peak GPU / CPU | Verification |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | **16K (`v0.7.2-ada.6+`, `basalt-bench`)** | Clean (`5.2 GiB` free) | **`875.1`** (`pp4096`) | **`47.15`** | **`106.36`** (`7,230` tok) | `1,975` slots (`2.1 GiB`) | `2.38 GiB` | `59°C` / `72.1°C` | Watchdog `0` trips |
-| **64K Paged `k8v4` (`basalt_ad107_64k.json`)** | Clean (`5.2 GiB` free) | **`1,006–1,061`** (`~54s` @ 58K) | **`32.1`** | **`35.1`** | `cuda0=3.6 GiB` / **`78.8%`** (`0.0%` SSD) | `1.76 GiB` | `59°C` / `72.1°C` | `POST /v1/trim` OK |
+| **64K Paged `k8v4` (`basalt_ad107_64k.json`, Baseline `UD-IQ2_S`)** | Clean (`5.2 GiB` free) | **`1,006–1,061`** (`~54s` @ 58K) | **`32.1`** | **`35.1`** | `cuda0=3.6 GiB` / **`78.8%`** (`0.0%` SSD) | `1.76 GiB` | `59°C` / `72.1°C` | `POST /v1/trim` OK |
+| **64K Paged `k8v4` (`basalt_ad107_64k_ablit.json`, SC117 `UD-IQ2_XS`)** | Clean (`5.1 GiB` free) | `953–986` (`~60s` @ 59K) | **`36.6`** | **`39.8`** | `cuda0=3.5 GiB` / **`81.9%`** (`0.0%` SSD) | `1.97 GiB` | `59°C` / `69.1°C` | `3/3` 61K NIAH · `85%` IFEval-20 |
+| **64K Paged `k8v4` (`basalt_ad107_64k_swift_iq3.json`, Swift `GSQ-RCO IQ3_XXS`)** | Clean (`5.1 GiB` free) | `803–826` (`~72s` @ 59K) | **`33.9`** | **`35.6`** | `cuda0=3.6 GiB` / **`79.5%`** (`0.0%` SSD) | `1.86 GiB` | **`58°C`** / `71.1°C` | `1022/1022` verify · `-23.5%` `xhigh` think vs SC117 |
 | **64K Elastic `k8v4`** (no `--kv-resident`) | Clean (`5.2 GiB` free) | `973–1,060` (`~55s` @ 58K) | `31.0` | **`36.4`** | `cuda0=3.7 GiB` / `75.6%` (`0.0%` SSD) | `1.88 GiB` | `60°C` / `73.1°C` | Drops to `51.2K` if VRAM contested |
 | **64K Paged `k8v4` (`basalt_ad107_64k.json`)** | Contested (`3.9 GiB` free) | `374–496` (`32K`: `498`) | `30.8` | `30.3` (`32K`: `35.9`) | `cuda0=2.4 GiB` / `64.4%` (`0.0%` SSD) | `2.47 GiB` | `60°C` / `81.1°C` | **`3/3` 61K NIAH PASS** |
 | **16K (`b79df2a0` fallback)** | Contested (`3.9 GiB` free) | `507.1` (`pp4096`) | `45.17` | `89.38` | `941` slots (`5.5 GiB` RAM) | `1.88 GiB` | — | **541-prompt IFEval `81.70%`** |

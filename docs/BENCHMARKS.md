@@ -187,3 +187,41 @@ Run via `scripts/run_ifeval.ps1` using stock `lm-eval[api,ifeval]==0.4.13` (`loc
 - **RAM & Paging Proof:** **`1.739 GiB`** minimum free physical RAM · Pagefile stayed flat between `1.385%` and `1.575%` · Median page-out rate **`0.0` pages/sec** (zero swap thrashing).
 - **Reply Integrity:** **`541 / 541` HTTP 200**, `534` normal stops, `7` cap hits at `2,048` tokens, **zero thinking leakage**, 100% verbatim match between raw API content and scored responses.
 - **Formatting Highlights:** Wrapped titles `37/37` (`100%`), required endings `26/26` (`100%`), JSON `16/17` (`94.1%`) under strict scoring.
+
+---
+
+## 8. Three-Way Local Profile Scorecard (`Baseline` vs. `SC117` vs. `Swift GSQ-RCO IQ3_XXS`)
+
+All three packs run on the identical pinned `Basalt-Ada` `v0.7.2-ada.6+` (`2c0ddeb35`) binary under `scripts/telemetry_watchdog.py` (`0` trips), with uncontested clean VRAM (`5.1–5.2 GiB` free), standalone `Q8_0` Engram (`20.27 GiB`), byte-identical `DFlash2` (`spec=8`, `539,893,760 B`, SHA-256 `e914eb40...3b742468`), and dedicated read-only `.prof` routing profiles. `Swift` was packed reproducibly via [scripts/convert_gsq_rco_to_basalt.py](../scripts/convert_gsq_rco_to_basalt.py) (`1,022/1,022` tensors bitwise-verified, `0` differ).
+
+### 8.1 Pack Composition & 16K / 64K Throughput
+
+| Metric | **Baseline (`UD-IQ2_S`)** | **SC117 (`UD-IQ2_XS`)** | **Swift (`GSQ-RCO IQ3_XXS`)** |
+| :--- | :---: | :---: | :---: |
+| **Total `.basalt` / `experts` / `dense` (GiB)** | `34.50` / `10.67` / `0.75` | `33.51` / `9.48` / `0.75` | `36.83` / `11.28` / `1.70`* |
+| **16K VRAM Slots / RAM Experts / SSD Tail** | `1,975` / `~5.1 GiB` / `3,491` exp | `1,901` / `7.7 GiB` / `0` exp | `1,812` / `4.3 GiB` / `4,474` exp (`4.98 GiB`) |
+| **16K `basalt-bench` `pp4096`** | `875.1 tok/s` | **`1,037.4 tok/s`** | `652.3 tok/s` |
+| **16K `basalt-bench` `tg conv`** | **`47.15 tok/s`** (`dl=2.46`) | `46.32 tok/s` (`acc=69.3%`, `dl=2.93`) | `37.62 tok/s` (`acc=62.7%`, `dl=1.73`) |
+| **16K `basalt-bench` `tg struct`** | **`106.36 tok/s`** (`dl=6.89`) | `97.70 tok/s` (`acc=93.3%`, `dl=6.78`) | `81.61 tok/s` (`acc=94.7%`, `dl=6.88`) |
+| **64K Prefill (`58K–60K` real corpus)** | **`1,006–1,061 tok/s`** (`53–54s`) | `953–986 tok/s` (`60–62s`) | `803–826 tok/s` (`72–74s`) |
+| **64K Conv / Struct Decode (`tok/s`)** | `32.1` / `35.1` | **`36.6`** / **`39.8`** | **`33.9`** / **`35.6`** |
+| **64K DFlash2 (`acc%` / `dl`)** | `59–67%` / `2.1–2.4` | `63–65%` / `2.0–2.5` | `62–64%` / `2.3–2.6` |
+| **64K VRAM Hit % / Live SSD Spill %** | `77.6–78.8%` / **`0.0%`** | `79.3–81.9%` / **`0.0%`** | `78.6–79.5%` / **`0.0%`** |
+| **64K `POST /v1/trim` Reclaim** | `+246` / `+1,497 MiB` | `+1,713` / `+1,862 MiB` | **`+1,777` / `+2,066 MiB`** |
+| **64K Watchdog (`min RAM` / `GPU` / `CPU`)** | `1.762 GiB` / `59°C` / `72.1°C` | `1.968 GiB` / `59°C` / `69.1°C` | **`1.855 GiB` / `58°C` / `71.1°C`** |
+| **61K 3-Depth NIAH (`10/50/90%`, `temp=0`)** | `3/3` verbatim | `3/3` verbatim | `2/3` literal (50%/90% verbatim; 10% localized exact line & refused `"passcode"` as prompt injection) |
+
+*\*`Swift`'s `dense` section includes `0.95 GiB` `BF16` `token_embd.weight` on disk, which `qwen4exp` skips from the VRAM dense pool (`model.cpp`) and serves from mapped host RAM via `NativeEmbed`.*
+
+### 8.2 Coding + Reasoning Efficiency Head-to-Head (`reasoning_effort="xhigh"`, Swift vs. SC117)
+
+Tested on 5 identical hard coding/debugging/algorithm prompts (`Dinic max-flow/min-cut`, `O(1) TTL-LRU bug fix`, `Merge-K-Stones interval DP`, `5-field POSIX cron next-run`, `Linear-time Thompson NFA regex`) via top-level OpenAI `/v1/chat/completions` JSON key `"reasoning_effort": "xhigh"` (`temp=0.0`, `seed=42`, `max_tokens=8192`, default `--answer-room auto` → `6,144` thinking cap):
+
+| Metric (5 Hard Coding Prompts, `xhigh`) | **SC117 (`UD-IQ2_XS`)** | **Swift (`GSQ-RCO IQ3_XXS`)** | Delta (`Swift` vs. `SC117`) |
+| :--- | :---: | :---: | :---: |
+| **Auto-Tested Pass Rate** | `1 / 5` (`20%`) | **`2 / 5`** (`40%`) | **+1 task (`2×`)** |
+| **Mean Thinking Tokens** | `6,144.0` *(hit cap on 5/5)* | **`4,703.0`** *(stopped early on 3/5)* | **`-23.5%` fewer thinking tokens** |
+| **Mean Total Output Tokens** | `7,580.8` | **`6,215.4`** | **`-18.0%` fewer output tokens** |
+| **Mean Wall-Clock to Final Answer** | `148.41 s` (`742.03 s` total) | **`131.77 s`** (`658.86 s` total) | **`-11.2%` faster wall-clock** |
+| **Highlight (`debug_ttl_lru_cache`)** | `6,144` think · `148.67 s` (PASS) | **`1,071` think · `35.55 s` (PASS)** | **`5.7×` fewer thinking tokens, `4.18×` faster** |
+| **Watchdog (`min RAM` / `GPU` / `CPU`)** | `2.583 GiB` / `62°C` / `77.1°C` | `2.514 GiB` / `62°C` / `80.1°C` | `0` trips on both |
