@@ -56,7 +56,7 @@ Generic local-LLM configs assume 12–24 GB VRAM, 32–64 GB RAM, and PCIe x16. 
 2. **`--compact-ram-floor` (`patches/ada6-64k/0001-...` & `patches/0001-compact-ram-floor.patch`):** Upstream `Basalt-Ada` stacks `3.5 GiB` of desktop post-plan cushions plus a `4,096 MiB` default checkpoint pool on top of `--ram-reserve-mib`. Trimming those cushions under DirectDecode and pairing with `--checkpoint-pool-mib 256` + `--conversation-cache-mib 0` reclaims **~4.4 GiB of DDR5** for hot MoE experts (`+7.12%` prefill, `+3.31%` struct, `+1.17%` conv in isolated 4-arm ABBA testing) while keeping `1.7–2.5 GiB` free RAM.
 3. **Windows 11 WDDM Spin-Graph Deadlock Fix (`patches/ada6-64k/0002-...` & `patches/0002-win32-wddm-deadlock-fix.patch`):** On Windows 11 WDDM (`CUDA 13.4`), launching CUDA work (`dflash2.commit_after` in `taps_hook_`, `ba_thr` deferred adaptive `cudaMemcpyAsync`, or `early_sample`'s `sample_tokens_probe`) *after* `cudaGraphLaunch` while the verify graph spins on `h_flag_` can deadlock WDDM submission for 60 seconds. Guarding all three sites on `#ifdef _WIN32` eliminates 100% of live serving hangs while keeping full `DFlash2` + adaptive swap throughput (`541/541` IFEval + `8/8` stress turns + `3/3` 61K NIAH with zero stalls).
 4. **High-Precision `Q8_0` NVMe Engram + `DFlash2` Speculative Decoding:** Packs Unsloth's `UD-IQ2_S` backbone (`13.06 GiB`) with the standalone **`Q8_0` Engram** (`20.27 GiB`, 14× lower RMSE than bundled `IQ4_NL`) streamed directly from PCIe 4.0 NVMe without RAM bloat, paired with `RadixArk/Qwen4-35B-A3B-Dflash2` (`spec=8`, verified **+15% to +20% faster net decode** than `spec=0` even at 64K) and a read-only routing profile (`.prof`).
-5. **Evidence-Only Engineering + Active Hardware-Longevity Watchdog:** Every candidate C++/CUDA patch was gated by deterministic correctness checks and symmetric 4-arm ABBA testing (`A1 → B1 → B2 → A2`). Ideas that regressed on real Raptor Lake + AD107 silicon (hard P/E thread pinning, forced 0%-PCIe `dm_` on `IQ3`, L2 `Streaming` persistence, trailing hit-rate `spec_k` clamping) were **reverted** and documented. Long runs are protected by `scripts/telemetry_watchdog.py` (instant abort on `< 1.20 GiB` RAM, `>= 82°C` GPU, or sustained `>= 88°C` CPU) and `POST /v1/trim` (reclaiming up to `+1.19 GiB` RAM between requests).
+5. **Evidence-Only Engineering + Active Hardware-Longevity Watchdog:** Every candidate C++/CUDA patch was gated by deterministic correctness checks and symmetric 4-arm ABBA testing (`A1 → B1 → B2 → A2`). Ideas that regressed on real Raptor Lake + AD107 silicon (hard P/E thread pinning, forced 0%-PCIe `dm_` on `IQ3`, L2 `Streaming` persistence, trailing hit-rate `spec_k` clamping) were **reverted** and documented. Long runs are protected by `scripts/telemetry_watchdog.py` (instant abort on `< 1.20 GiB` RAM, `>= 82°C` GPU, or sustained `>= 88°C` CPU) and `POST /v1/trim` (reclaiming up to `+2,066 MiB` RAM between requests).
 
 ---
 
@@ -98,7 +98,7 @@ python .\ad107_forge.py tune                  # Re-run swap-safe 16K parameter s
 - **Base URL:** `http://127.0.0.1:8080/v1` (works with Continue, Open WebUI, Cline, OpenCode, Python `openai` SDK)
 - **API Key:** `not-needed` (any non-empty string)
 - **Model ID:** query `GET http://127.0.0.1:8080/v1/models`
-- **Memory Trim Endpoint:** `POST http://127.0.0.1:8080/v1/trim` (reclaims ~`250–1,190 MiB` of idle host RAM between long-context requests)
+- **Memory Trim Endpoint:** `POST http://127.0.0.1:8080/v1/trim` (reclaims ~`250–2,066 MiB` of idle host RAM between long-context requests; verified up to `+1,497 MiB` on Baseline, `+1,862 MiB` on SC117, and `+2,066 MiB` on Swift)
 
 ---
 
@@ -147,6 +147,8 @@ cmake --build build-ada6-64k --target basalt basalt-bench -j 3
 3. Generate a one-time routing profile `models/Qwen4-35B-A3B-baseline.prof` (`--expert-profile-save`; never enabled in daily serving).
 4. Copy `basalt_ad107_64k.example.json` → `basalt_ad107_64k.json` (and `basalt_ad107.example.json` → `basalt_ad107.json`) and launch `qwen4-64k chat`.
 
+*(To pack `ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF` instead, use [scripts/convert_gsq_rco_to_basalt.py](scripts/convert_gsq_rco_to_basalt.py) to convert the 20 full-attention `BF16` `attn_k/attn_v` tensors to `Q8_0`, reuse the `Q8_0` Engram, carry over `DFlash2`, and run `--verify` in one pass.)*
+
 ---
 
 ## Repository Layout
@@ -191,6 +193,7 @@ qwen4-ad107-forge/
 - **[Basalt](https://basalt.jgulfo.com)** by Jesús Gulfo (`jesdga95`) — upstream local inference engine (`MIT License`).
 - **[Basalt-Ada](https://github.com/KurrynDev13/Basalt-Ada)** maintained by `KurrynDev13` — Ada Lovelace (`sm_89`) fork powering this stack (`MIT License`).
 - **[Unsloth](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)** — `UD-IQ2_S` dynamic quant and standalone `Q8_0` Engram shards.
+- **[SC117](https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF)** — `Qwen4-35B-A3B` abliterated `UD-IQ2_XS` dynamic quant.
 - **[ukisai](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B-GSQ-RCO-GGUF)** — `Swift-Qwen4-35B-A3B` GSQ-RCO `IQ3_XXS` GGUF quant.
 - **[RadixArk](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)** — `DFlash2` 5-layer block-diffusion speculative drafter.
 - **Qwen Team** — `Qwen4-35B-A3B`.
